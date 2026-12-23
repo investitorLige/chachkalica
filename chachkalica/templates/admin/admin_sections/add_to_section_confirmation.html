@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Add the following {{ opts.verbose_name_plural }} to another admin section (this doesn't remove them from anywhere they already show up):</p>
+<ul>
+  {% for obj in objects %}
+    <li>{{ obj }}</li>
+  {% endfor %}
+</ul>
+
+{% if sections %}
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <p>
+    <label for="section">Destination:</label>
+    <select name="section" id="section">
+      {% for section in sections %}
+        <option value="{{ section.pk }}">{{ section.name }}</option>
+      {% endfor %}
+    </select>
+  </p>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Add">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% else %}
+  <p class="help">No admin sections exist yet — create one from the "+ New admin" link up top first.</p>
+  <p><a href="../" class="button cancel-link">Back</a></p>
+{% endif %}
+{% endblock %}

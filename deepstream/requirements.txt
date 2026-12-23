@@ -1,0 +1,22 @@
+# Python deps of the ds-eval image, layered on nvcr.io/nvidia/deepstream:9.1-triton-multiarch.
+#
+# Everything here is pinned to fit what that image ships, because the engines this
+# image builds are the ones DeepStream 9.1 / Triton 2.67 load (and the ones handed
+# to the VMS team):
+#   libnvinfer 10.16.0.72, CUDA 13.2, cuDNN 9.20, Triton's onnxruntime 1.24.2,
+#   numpy 1.26.4 (its tritonserver package requires numpy<2).
+# Keep tensorrt / onnx / onnxruntime / modelopt in step with
+# friendy_chachkalica/requirements*.txt and buildnode/requirements.txt.
+numpy==1.26.4
+pyyaml
+# The TensorRT Python API for building engines (the image itself only has the C++
+# runtime and trtexec). Same version as the runtime libnvinfer above, exactly: a
+# plan only deserializes on the TensorRT that built it.
+tensorrt==10.16.0.72
+onnx==1.21.0
+onnx_graphsurgeon
+# 1.24.2 (Triton's) has no -gpu wheel on PyPI; 1.24.4 is the same minor.
+onnxruntime-gpu==1.24.4
+# ModelOpt AutoCast: the only faithful fp16 route for D-FINE (see
+# friendy_chachkalica/requirements-trt.txt). Same pin as the trainer.
+nvidia-modelopt[onnx]==0.46.0

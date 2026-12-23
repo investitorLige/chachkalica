@@ -1,0 +1,29 @@
+# Secrets — fleet credentials and the durable annotator roster
+configs/fleet.local.yaml
+configs/register.yaml
+data/*
+# This front's own data, set aside while it is attached to a data machine.
+data.local/
+# ...except the bundle drop-box. Everything else under data/ is created by the
+# app at runtime, but this one is a place operators *put* things (scp a bundle
+# in and it shows up in the inference dropdowns), so a fresh clone should arrive
+# with the directory and the README that says so.
+!data/bundles/
+data/bundles/*
+!data/bundles/README.md
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Django
+*.sqlite3
+staticfiles/
+.env
+node_modules/
+
+# React console deps (the build output in console/static/console/app/ IS committed:
+# the image build has no node step, see docs/console.md).
+frontend/node_modules/
+frontend/*.tsbuildinfo

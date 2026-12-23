@@ -1,0 +1,184 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_charts.css' %}">
+<style>
+  .vec { max-width: 1180px; }
+  .vec .meta { font-size: 13px; color: var(--body-quiet-color); margin: 4px 0 10px; }
+  .vec .who { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; margin: 8px 0 12px; }
+  .vec .who .side { border: 1px solid var(--tgc-card-border); border-radius: 8px;
+                    background: var(--tgc-card-bg); padding: 10px 14px; }
+  .vec .who .tag { font-size: 12px; font-weight: 700; letter-spacing: .06em;
+                   color: var(--body-quiet-color); }
+  .vec .who .name { font-size: 15px; font-weight: 600; color: var(--body-fg); margin: 2px 0; }
+  .vec .who .sub { font-size: 12px; color: var(--body-quiet-color); }
+  .vec .who .vs { align-self: center; font-weight: 700; color: var(--body-quiet-color); }
+  .vec .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                 margin-right: 5px; vertical-align: -1px; }
+  .vec .warn { border: 1px solid #e0c060; border-radius: 6px; background: #fff8e1; color: #4a3a00;
+               padding: 8px 12px; margin: 6px 0; font-size: 13px; }
+  .vec .verdict { font-size: 15px; padding: 10px 14px; border: 1px solid var(--hairline-color, #cfd8cf); border-radius: 8px; font-weight: 600;
+                  background: var(--tgc-card-bg); margin: 10px 0; color: var(--body-fg); }
+  .vec .rule { display: grid; gap: 10px 22px; align-items: end;
+               grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .vec .rule label { display: block; font-size: 12px; color: var(--body-quiet-color);
+                     margin-bottom: 3px; }
+  .vec .rule .val { color: var(--body-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .vec .rule input[type=range] { width: 100%; }
+  .vec .rule input[type=number] { width: 70px; }
+  .vec .classes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px;
+                  color: var(--body-fg); margin-top: 10px; align-items: center; }
+  .vec .classes label { font-weight: normal; }
+  .vec table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .vec table.t th { text-align: left; color: var(--body-quiet-color); font-weight: 500; }
+  .vec table.t td, .vec table.t th { padding: 5px 8px; border-bottom: 1px solid var(--tgc-card-border); }
+  .vec table.t .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .vec td.gain { color: #1b8a42; font-weight: 700; }
+  .vec td.loss { color: #d32f2f; font-weight: 700; }
+  .vec td.flat, .vec td.na { color: var(--body-quiet-color); }
+  .vec .tiles { display: grid; gap: 10px; margin: 10px 0;
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .vec .tile { border: 1px solid var(--tgc-card-border); border-radius: 8px;
+               background: var(--tgc-card-bg); padding: 8px 12px; }
+  .vec .tile .k { font-size: 12px; color: var(--body-quiet-color); }
+  .vec .tile .v { font-size: 20px; font-weight: 600; color: var(--body-fg);
+                  font-variant-numeric: tabular-nums; }
+  .vec .tile.b .v { color: #1b8a42; } .vec .tile.a .v { color: #d32f2f; }
+  .vec .pill { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 9px;
+               background: var(--tgc-soft-bg); color: var(--body-fg); }
+  .vec .pill.only_b { background: #1b8a42; color: #fff; }
+  .vec .pill.only_a { background: #d32f2f; color: #fff; }
+  .vec .scroll { max-height: 360px; overflow: auto; }
+  .vec .error { color: var(--tgc-series-8); font-size: 13px; }
+  .vec .empty { font-size: 13px; color: var(--body-quiet-color); padding: 12px 0; }
+  @media (max-width: 700px) { .vec .who { grid-template-columns: 1fr; } .vec .who .vs { display: none; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="vec" id="vec" data-data-url="{{ data_url }}" data-a="{{ a.pk }}" data-b="{{ b.pk }}"
+     data-conf-a="{{ a.score_threshold }}" data-conf-b="{{ b.score_threshold }}"
+     data-analytics-a="{{ analytics_a }}" data-analytics-b="{{ analytics_b }}"
+     data-gt-default="{{ gt_choices.0.0|default:'' }}">
+
+  <div class="who">
+    <div class="side">
+      <div class="tag"><span class="swatch" id="sw-a"></span>A · BASELINE</div>
+      <div class="name">{{ a.model_label }}</div>
+      <div class="sub">[{{ a.pipeline }}] · run #{{ a.pk }} · every {{ a.frame_stride }} frame(s) ·
+        {{ a.get_status_display }} · <a href="{{ analytics_a }}">alerts page</a></div>
+    </div>
+    <div class="vs">vs</div>
+    <div class="side">
+      <div class="tag"><span class="swatch" id="sw-b"></span>B · CHALLENGER</div>
+      <div class="name">{{ b.model_label }}</div>
+      <div class="sub">[{{ b.pipeline }}] · run #{{ b.pk }} · every {{ b.frame_stride }} frame(s) ·
+        {{ b.get_status_display }} · <a href="{{ analytics_b }}">alerts page</a></div>
+    </div>
+  </div>
+
+  {% if problems %}
+    <p>These two runs cannot be put head to head:</p>
+    <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+    <p><a href="../" class="button cancel-link">Back to video evals</a></p>
+  {% else %}
+  <p class="meta">Both on <b>{{ a.test_set_name_snapshot|default:"the same clips" }}</b>, compared over the
+    {{ common_clips }} clip(s) both scored. Every delta is B − A; green means B is better, red means A is.
+    <a href="{{ swap_url }}">Swap A and B</a></p>
+  {% for warning in warnings %}<div class="warn">{{ warning }}</div>{% endfor %}
+
+  <div class="tgc-card">
+    <h3>Alert rule</h3>
+    <p class="sub">One rule for both models: the same k-of-n window, merge gap, minimum box area and
+      classes. Only the confidence is set per model, because two models' confidences are not on the
+      same scale; each starts at that run's own threshold.</p>
+    <div class="rule">
+      <div>
+        <label for="r-conf-a">A confidence ≥ <span class="val" id="v-conf-a"></span></label>
+        <input type="range" id="r-conf-a" min="{{ a.prediction_floor }}" max="0.99" step="0.01">
+      </div>
+      <div>
+        <label for="r-conf-b">B confidence ≥ <span class="val" id="v-conf-b"></span></label>
+        <input type="range" id="r-conf-b" min="{{ b.prediction_floor }}" max="0.99" step="0.01">
+      </div>
+      <div>
+        <label for="r-k">k of n frames: <span class="val" id="v-window"></span></label>
+        <input type="number" id="r-k" min="1" value="1"> of
+        <input type="number" id="r-n" min="1" value="1">
+      </div>
+      <div>
+        <label for="r-gap">Merge events closer than <span class="val" id="v-gap"></span></label>
+        <input type="range" id="r-gap" min="0" max="30" step="0.5" value="0">
+      </div>
+      <div>
+        <label for="r-area">Minimum box area <span class="val" id="v-area"></span></label>
+        <input type="range" id="r-area" min="0" max="0.1" step="0.0005" value="0">
+      </div>
+    </div>
+    <div class="classes" id="classes"></div>
+    <div class="classes">
+      <label for="r-gt">Ground truth:</label>
+      <select id="r-gt">
+        <option value="">none — alerts and negative clips only</option>
+        {% for value, label in gt_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+      {% if not gt_choices %}<span class="meta">Mark incidents on the clips or label the test set in
+        Label Studio to compare catches, not just false alarms.</span>{% endif %}
+    </div>
+    <p class="error" id="rule-error"></p>
+  </div>
+
+  <div class="verdict" id="verdict">Loading…</div>
+
+  <div class="tgc-card wide" style="margin-bottom:16px">
+    <h3>Overview</h3>
+    <table class="t" id="overview"></table>
+  </div>
+
+  <div class="tgc-grid">
+    <div class="tgc-card">
+      <h3>False alarms per hour against confidence</h3>
+      <p class="sub">Negative clips only, under the shared rule. Each model's marked point is its
+        current confidence. Lower is better.</p>
+      <div class="tgc-plot" id="sweep-wrap"><canvas id="sweep"></canvas></div>
+    </div>
+    <div class="tgc-card">
+      <h3>Catch rate against false alarms</h3>
+      <p class="sub">One point per confidence: incidents caught against false alarms per hour over all
+        quiet footage. Up and to the left is better — whichever curve sits there is the better model
+        at any setting.</p>
+      <div class="tgc-plot" id="roc-wrap"><canvas id="roc"></canvas></div>
+    </div>
+  </div>
+
+  <div class="tgc-card wide" id="inc-card" style="display:none; margin-bottom:16px">
+    <h3>Incidents, head to head</h3>
+    <p class="sub">Every labelled incident, caught or missed by each model. Disagreements first; click a
+      row to open that clip on either model's alerts page.</p>
+    <div class="tiles" id="inc-tiles"></div>
+    <p class="sub" id="inc-note"></p>
+    <div class="scroll"><table class="t" id="incidents"></table></div>
+  </div>
+
+  <div class="tgc-card wide" id="track-card" style="display:none; margin-bottom:16px">
+    <h3>Tracks, head to head</h3>
+    <p class="sub">Each labelled object: the share of its visible frames each model found it on, biggest
+      change first.</p>
+    <div class="scroll"><table class="t" id="tracks"></table></div>
+  </div>
+
+  <div class="tgc-card wide">
+    <h3>Clips</h3>
+    <p class="sub">Alerts and false alarms per clip. On a clip that is neither negative nor labelled an
+      alert may be real, so it is only counted.</p>
+    <div class="scroll"><table class="t" id="clips"></table></div>
+  </div>
+  {% endif %}
+</div>
+
+{% if not problems %}
+<script src="{% static 'training/chart.umd.min.js' %}"></script>
+<script src="{% static 'videos/video_eval_compare.js' %}"></script>
+{% endif %}
+{% endblock %}

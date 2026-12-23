@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>{% if negative %}Mark{% else %}Unmark{% endif %} {{ videos|length }} clip{{ videos|length|pluralize }}
+negative in the test sets you pick. Negative is per test set: a clip negative in a set holds none
+of that set's classes, so every detection on it is a false alarm when a model is evaluated on that
+set. Clips are only marked in sets they belong to.</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label>Test sets:</label>
+    {% for t in test_sets %}
+      <div><label style="font-weight:normal">
+        <input type="checkbox" name="test_sets" value="{{ t.pk }}"
+               {% if t.pk|stringformat:"s" in chosen %}checked{% endif %}>
+        {{ t.name }} — {{ t.members }} of the selected clip{{ t.members|pluralize }} in it; classes: {{ t.classes }}
+      </label></div>
+    {% endfor %}
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="{% if negative %}Mark negative{% else %}Unmark negative{% endif %}">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

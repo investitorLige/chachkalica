@@ -1,0 +1,224 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+  #pv-stage { position: relative; display: inline-block; max-width: 100%; }
+  #pv-stage img { display: block; max-width: 100%; height: auto; }
+  #pv-stage canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+  #pv-controls { margin: 10px 0; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  #pv-controls .pv-group { display: flex; gap: 6px; align-items: center; }
+  #pv-status { margin: 6px 0; font-weight: 600; }
+  #pv-error { color: #ba2121; margin: 6px 0; }
+  #pv-legend span { display: inline-block; margin-right: 14px; }
+  #pv-tags { margin: 6px 0; }
+  #pv-tags table { margin-top: 4px; }
+  #pv-tags td, #pv-tags th { padding: 2px 10px 2px 0; vertical-align: top; }
+  .pv-swatch { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: middle; }
+</style>
+
+<p class="help">Dataset <strong>{{ dataset.name }}</strong> · {{ image_count }} image{{ image_count|pluralize }}.
+Use ← / → or the buttons to step through.
+{% if not has_labels %}<em>No labels resolved for the selected source — images only.</em>{% endif %}</p>
+<p class="help">Tag sets: {% if tag_sets %}{% for t in tag_sets %}<strong>{{ t.name }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}{% if tag_names %} — {{ tag_names|join:", " }}{% else %} (no tags){% endif %}{% else %}<em>none — boxes only</em>{% endif %}.
+Answers below come from the <code>annotation_tags.json</code> beside the selected labels.</p>
+
+<div id="pv-controls">
+  <div class="pv-group">
+    <button type="button" id="pv-prev" class="button">← Prev</button>
+    <input type="number" id="pv-index" value="1" min="1" max="{{ image_count }}" style="width:5em">
+    <span>/ {{ image_count }}</span>
+    <button type="button" id="pv-next" class="button">Next →</button>
+  </div>
+  <div id="pv-legend"></div>
+</div>
+
+<div id="pv-status"></div>
+<div id="pv-error"></div>
+<div id="pv-tags"></div>
+
+<div id="pv-stage">
+  <img id="pv-img" alt="">
+  <canvas id="pv-canvas"></canvas>
+</div>
+
+<p style="margin-top:12px"><a href="../" class="button cancel-link">Back to datasets</a></p>
+
+<script>
+(function () {
+  var QUERY = "{{ query|safe }}";
+  var COUNT = {{ image_count }};
+  // Fixed palette; each class id maps to a color by (class_id % PALETTE.length).
+  var PALETTE = [
+    "#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4",
+    "#f032e6", "#bfef45", "#fabed4", "#469990", "#dcbeff", "#9a6324",
+    "#800000", "#aaffc3", "#808000", "#000075", "#ff8c00", "#00c853"
+  ];
+
+  var img = document.getElementById("pv-img");
+  var canvas = document.getElementById("pv-canvas");
+  var ctx = canvas.getContext("2d");
+  var idxInput = document.getElementById("pv-index");
+  var statusEl = document.getElementById("pv-status");
+  var errorEl = document.getElementById("pv-error");
+  var legendEl = document.getElementById("pv-legend");
+  var tagsEl = document.getElementById("pv-tags");
+
+  var index = 0;            // 0-based
+  var current = null;       // latest {shapes, image}
+
+  function colorFor(classId) {
+    return PALETTE[((classId % PALETTE.length) + PALETTE.length) % PALETTE.length];
+  }
+
+  function shapeLabel(s, i) {
+    return s.tags ? "#" + (i + 1) + " " + s.class_name : s.class_name;
+  }
+
+  function draw() {
+    var w = img.clientWidth, h = img.clientHeight;
+    if (!w || !h) return;
+    canvas.width = w; canvas.height = h;
+    canvas.style.width = w + "px"; canvas.style.height = h + "px";
+    ctx.clearRect(0, 0, w, h);
+    if (!current) return;
+    (current.shapes || []).forEach(function (s, i) {
+      var color = colorFor(s.class_id);
+      if (s.kind === "polygon" && s.polygon && s.polygon.length >= 6) {
+        drawPolygon(s, w, h, color, shapeLabel(s, i));
+      } else {
+        drawBox(s.bbox, w, h, color, shapeLabel(s, i));
+      }
+    });
+  }
+
+  function drawBox(b, w, h, color, label) {
+    var x = (b.cx - b.w / 2) * w, y = (b.cy - b.h / 2) * h;
+    var bw = b.w * w, bh = b.h * h;
+    ctx.lineWidth = 2; ctx.strokeStyle = color;
+    ctx.strokeRect(x, y, bw, bh);
+    drawLabel(x, y, color, label);
+  }
+
+  function drawPolygon(s, w, h, color, label) {
+    var pts = s.polygon;
+    ctx.lineWidth = 2; ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(pts[0] * w, pts[1] * h);
+    for (var i = 2; i + 1 < pts.length; i += 2) {
+      ctx.lineTo(pts[i] * w, pts[i + 1] * h);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    // Anchor the label at the polygon's top-left corner.
+    var minX = pts[0], minY = pts[1];
+    for (var j = 2; j + 1 < pts.length; j += 2) {
+      if (pts[j] < minX) minX = pts[j];
+      if (pts[j + 1] < minY) minY = pts[j + 1];
+    }
+    drawLabel(minX * w, minY * h, color, label);
+  }
+
+  function drawLabel(x, y, color, label) {
+    if (!label) return;
+    ctx.font = "13px sans-serif";
+    var tw = ctx.measureText(label).width;
+    var ty = y - 16 >= 0 ? y - 16 : y;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, ty, tw + 8, 16);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, x + 4, ty + 12);
+  }
+
+  function renderLegend() {
+    var seen = {};
+    (current && current.shapes || []).forEach(function (s) {
+      seen[s.class_id] = s.class_name;
+    });
+    var ids = Object.keys(seen).map(Number).sort(function (a, b) { return a - b; });
+    legendEl.innerHTML = ids.map(function (id) {
+      return '<span><span class="pv-swatch" style="background:' + colorFor(id) + '"></span>'
+        + seen[id] + "</span>";
+    }).join("");
+  }
+
+  function esc(v) {
+    return String(v).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function formatAnswer(v) {
+    return Array.isArray(v) ? v.join(", ") : String(v);
+  }
+
+  function tagRows(tags) {
+    return Object.keys(tags).sort().map(function (name) {
+      return esc(name) + " = <strong>" + esc(formatAnswer(tags[name])) + "</strong>";
+    }).join("; ");
+  }
+
+  function renderTags() {
+    var frame = (current && current.frame_tags) || {};
+    var rows = [];
+    if (Object.keys(frame).length) {
+      rows.push("<tr><th>Frame</th><td>" + tagRows(frame) + "</td></tr>");
+    }
+    (current && current.shapes || []).forEach(function (s, i) {
+      if (!s.tags) return;
+      rows.push('<tr><th><span class="pv-swatch" style="background:' + colorFor(s.class_id)
+        + '"></span>#' + (i + 1) + " " + esc(s.class_name) + "</th><td>" + tagRows(s.tags) + "</td></tr>");
+    });
+    tagsEl.innerHTML = rows.length
+      ? "<table>" + rows.join("") + "</table>"
+      : '<span class="help">No tag answers for this image.</span>';
+  }
+
+  function load(i) {
+    if (i < 0 || i >= COUNT) return;
+    index = i;
+    idxInput.value = i + 1;
+    current = null;
+    tagsEl.innerHTML = "";
+    errorEl.textContent = "";
+    statusEl.textContent = "Loading image " + (i + 1) + " / " + COUNT + "…";
+    img.src = "image/?" + QUERY + "&index=" + i;
+    fetch("data/?" + QUERY + "&index=" + i)
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (index !== i) return;  // superseded by a newer navigation
+        if (!res.ok) { errorEl.textContent = res.j.error || "failed to load labels"; statusEl.textContent = ""; return; }
+        current = res.j;
+        var n = (current.shapes || []).length;
+        var dimensions = current.width && current.height
+          ? current.width + " × " + current.height + " px"
+          : "dimensions unavailable";
+        statusEl.textContent = (current.image || "") + " — " + dimensions + " — "
+          + n + " label" + (n === 1 ? "" : "s");
+        renderLegend();
+        renderTags();
+        draw();
+      })
+      .catch(function (e) { if (index === i) { errorEl.textContent = String(e); statusEl.textContent = ""; } });
+  }
+
+  img.addEventListener("load", draw);
+  window.addEventListener("resize", draw);
+  document.getElementById("pv-prev").addEventListener("click", function () { load(index - 1); });
+  document.getElementById("pv-next").addEventListener("click", function () { load(index + 1); });
+  idxInput.addEventListener("change", function () {
+    var v = parseInt(idxInput.value, 10);
+    if (!isNaN(v)) load(Math.min(Math.max(v - 1, 0), COUNT - 1));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") load(index - 1);
+    else if (e.key === "ArrowRight") load(index + 1);
+  });
+
+  // ?start= (0-based) opens on a given image, e.g. from the consensus report.
+  var start = parseInt(new URLSearchParams(location.search).get("start"), 10);
+  if (COUNT > 0) load(isNaN(start) ? 0 : Math.min(Math.max(start, 0), COUNT - 1));
+  else statusEl.textContent = "This dataset has no images.";
+})();
+</script>
+{% endblock %}

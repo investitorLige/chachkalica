@@ -1,0 +1,7 @@
+{% extends "admin/change_list.html" %}
+{# Extends Django's own change_list.html (recursive extends skips this file) to add the admin_folders bar to every changelist. #}
+
+{% block search %}
+  {% if cl.folder_nav %}{% include "admin/admin_folders/folder_bar.html" with nav=cl.folder_nav %}{% endif %}
+  {{ block.super }}
+{% endblock %}

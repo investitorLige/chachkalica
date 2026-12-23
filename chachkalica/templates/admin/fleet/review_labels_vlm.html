@@ -1,0 +1,82 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>A VLM looks at every labelled frame and proposes corrections: a box's class,
+   removing a box, each box tag and frame tag, and (with a grounding model) boxes
+   that were missed. Every proposal carries the VLM's confidence, and on the review
+   page you keep the label, take the VLM's, or enter your own.</p>
+<p>The labels you review are never changed. The run makes its own label set, a full
+   copy of them at <code>target/{{ dataset.name }}/&lt;labels&gt;-review-&lt;run&gt;/</code>
+   (an annotator's labels are synced from Label Studio first), and accepted
+   corrections are written there. It then shows up as an annotator — pick it as
+   "annotator output" for training, preview, eval or promote.</p>
+
+<p>Classes: {{ classes|join:", " }}<br>
+   Tags: {% for spec in tag_specs %}{{ spec.name }} ({% if spec.scope == "region" %}box{% else %}frame{% endif %}){% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <p>
+    <label for="rlv-labels">Labels to review:</label>
+    <select name="label_set" id="rlv-labels" required>
+      {% if has_source %}<option value="source">Source labels (labels/ folder)</option>{% endif %}
+      {% for project in projects %}
+        <option value="{{ project.pk }}">{{ project.annotator.username }} (Label Studio project {{ project.ls_project_id }})</option>
+      {% endfor %}
+    </select>
+  </p>
+  <p>
+    <label for="rlv-model">VLM:</label>
+    <select name="model" id="rlv-model" required>
+      {% for model in models %}
+        <option value="{{ model.pk }}" data-grounding="{{ model.grounding|yesno:'1,0' }}">{{ model.name }}{% if not model.grounding %} (no new boxes){% endif %}</option>
+      {% empty %}
+        <option value="" disabled>No VLM models — add one under VLM › Models</option>
+      {% endfor %}
+    </select>
+  </p>
+  <p>
+    <label>
+      <input type="checkbox" name="propose_new_boxes" id="rlv-new" value="1"
+             {% if boxes_allowed %}checked{% else %}disabled{% endif %}>
+      Also propose new boxes for objects the annotator missed
+    </label>
+    <br><span class="help">
+      {% if boxes_allowed %}Needs a grounding model (Qwen2.5-VL or Gemma 4); one extra VLM call per frame.
+      {% else %}This dataset's classes.txt has no bbox tool, so new boxes can't be written.{% endif %}
+    </span>
+  </p>
+  <p>
+    <label for="rlv-limit">Frames to review (0 = all labelled; with new boxes on, source
+      labels also include unlabelled images):</label>
+    <input type="number" name="image_limit" id="rlv-limit" value="0" min="0" step="1">
+  </p>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Start review">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+<script>
+  (function () {
+    const model = document.getElementById("rlv-model");
+    const box = document.getElementById("rlv-new");
+    if (!model || !box || box.hasAttribute("disabled")) return;
+    function sync() {
+      const opt = model.options[model.selectedIndex];
+      const grounding = opt && opt.dataset.grounding === "1";
+      box.disabled = !grounding;
+      if (!grounding) box.checked = false;
+    }
+    model.addEventListener("change", sync);
+    sync();
+  })();
+</script>
+{% endblock %}

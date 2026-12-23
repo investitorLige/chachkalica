@@ -1,0 +1,11 @@
+-r requirements.txt
+# D-FINE (Peterande/D-FINE, Apache-2.0) has no installable upstream package, but
+# it landed as a first-class architecture in transformers (DFineConfig/
+# DFineForObjectDetection) — see adapters/dfine.py's module docstring for why
+# that route was chosen over vendoring, unlike ecdet. Same two extras rtdetr
+# needs, for the same reason: scipy for the Hungarian matcher.
+scipy
+# >=5.18: older releases train the final decoder layer (the one used at inference)
+# against the denoising queries, capping scores near 0.05 — huggingface/transformers
+# #48528, the cause of people_dfine_l-62/66 predicting almost nothing.
+transformers>=5.18

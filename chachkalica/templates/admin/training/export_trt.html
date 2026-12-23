@@ -1,0 +1,179 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Export model <strong>{{ model.name }}</strong> ({{ model.arch }}) to TensorRT.</p>
+<p class="help">Each checkpoint below is compiled to
+<code>&lt;dir&gt;/{{ model.name }}-&lt;best|last&gt;.engine</code> plus a sibling
+<code>.meta.json</code> and a <code>.engine.json</code> provenance file. The build runs
+in the trainer service's GPU environment (the ONNX artifact is exported first if
+missing), so the directory must be on the shared filesystem. Relative paths resolve
+against the project root.</p>
+
+<p class="help"><strong>Note:</strong> unlike ONNX export, a TensorRT build uses the GPU
+and competes with any active training run, and the resulting engine is tied to the
+trainer's exact GPU + TensorRT version (not portable to other hardware).</p>
+
+<p>Checkpoints to export:</p>
+<ul>
+  {% for c in checkpoints %}
+    <li><strong>{{ c.label }}</strong> — <code>{{ c.path }}</code></li>
+  {% endfor %}
+</ul>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label for="node">Build on:</label>
+    <select name="node" id="node">
+      <option value="">Local trainer (this box)</option>
+      {% for node in build_nodes %}
+        <option value="{{ node.pk }}">
+          {{ node.name }}{% if node.gpu_name %} — {{ node.gpu_name }}{% endif %}{% if node.tensorrt_version %} (TRT {{ node.tensorrt_version }}){% endif %}{% if node.last_status != "ok" %} — last seen {{ node.last_status }}{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <p class="help">A TensorRT engine only loads on the GPU and TensorRT version that
+    built it. Pick a <a href="{% url 'admin:training_buildnode_changelist' %}">build node</a>
+    to compile for <em>that</em> machine's GPU instead of this one.
+    {% if build_nodes %}
+      A remote build ignores the output directory below: it produces a whole infer
+      bundle, filed under <code>&lt;bundle root&gt;/&lt;node name&gt;/</code>, with a person
+      detector the node compiled for itself.
+    {% else %}
+      None are registered yet — see <code>docs/build-nodes.md</code>.
+    {% endif %}</p>
+  </div>
+
+  <div class="form-row">
+    <label for="output_dir">Output directory:</label>
+    <input type="text" name="output_dir" id="output_dir" size="80"
+           value="{{ default_output_dir }}" required>
+    <p class="help">Directory the <code>.engine</code> + sidecars are written into
+    (created if missing).</p>
+  </div>
+
+  <div class="form-row">
+    <label for="precision">Precision:</label>
+    <select name="precision" id="precision">
+      <option value="fp16" {% if auto_precision == "fp16" %}selected{% endif %}>FP16 (faster; falls back to FP32 if unsupported)</option>
+      <option value="fp32" {% if auto_precision == "fp32" %}selected{% endif %}>FP32 (most faithful)</option>
+      <option value="bf16">BF16 (same speed class as FP16, wider range, fewer mantissa bits)</option>
+    </select>
+    {% if autocast_rescued %}
+      <p class="help" style="color:#d98d45;"><strong>FP16 here means ModelOpt AutoCast:</strong>
+      this architecture's plain FP16 cast is on the safety floor (it fails the
+      trained-checkpoint parity gate), but NVIDIA ModelOpt AutoCast's mixed
+      FP32/FP16 graph reproduces the PyTorch model where that blanket cast destroys
+      it — it keeps the numerically fragile decoder nodes in FP32 — so an FP16 build
+      here goes through AutoCast automatically. Measured on real COCO weights over
+      24 images: mAP50 <strong>0.98–1.00</strong> against PyTorch, versus 0.25–0.72
+      for the blanket cast, and about 2× faster than FP32. It is <em>not</em> a gate
+      pass: neither this engine nor the FP32 one clears the strict per-detection
+      gate against PyTorch (both miss one near-threshold detection), so the case for
+      it is that aggregate agreement, not a green light. FP32 is still selectable —
+      though for this architecture TensorRT's own FP32 engine is the <em>less</em>
+      faithful of the two.</p>
+    {% elif not fp16_trusted %}
+      <p class="help" style="color:#d98d45;"><strong>Defaulted to FP32:</strong> this
+      architecture's FP16 engine is known not to reproduce its own FP32 output — it
+      fails the trained-checkpoint parity gate (confident detections drop or shift),
+      so an <code>auto</code>-precision build floors it to FP32 too. FP16 is still
+      selectable and will build; treat the result as a speed experiment, not a
+      deployable engine.</p>
+    {% endif %}
+    <p class="help">BF16 needs <code>nvidia-modelopt</code> on the machine that
+    compiles the engine (engines are built as strongly-typed networks, so the
+    precision comes from the graph, not a builder flag); without it the build fails rather than quietly producing another
+    precision.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="input_size">Input size (static):</label>
+    <input type="text" name="input_size" id="input_size" size="16"
+           value="{{ default_input_size }}" placeholder="e.g. 640 or 640x640">
+    {% if default_input_size %}
+      <p class="help">Auto-filled with the size this checkpoint was trained at — still
+      editable. Enter a single number (square) or <code>HxW</code> to pin a different
+      <strong>static</strong> input size (min = opt = max), or clear the field for the
+      default dynamic profile.</p>
+    {% else %}
+      <p class="help">Optional. This architecture trains at variable input size, so there's
+      no trained size to auto-fill. Leave blank for the default dynamic profile, or enter a
+      single number (square) or <code>HxW</code> to pin a <strong>static</strong> input size
+      (min = opt = max). <strong>Faster R-CNN needs this to build FP16</strong> — its graph
+      only compiles FP16 at a fixed size; with a dynamic profile the FP16 build fails and
+      silently falls back to FP32.</p>
+    {% endif %}
+  </div>
+
+  <div class="form-row">
+    <label for="batch_size">Batch size:</label>
+    {% if batch_aware %}
+      <input type="text" name="batch_size" id="batch_size" size="6" value="1">
+      <label style="margin-left:1.5em; font-weight:normal;">
+        <input type="checkbox" name="variable_batch" id="variable_batch" value="1">
+        Variable (min/max range)
+      </label>
+      <span id="batch_range_row" style="display:none; margin-left:1em;">
+        min <input type="text" name="min_batch" id="min_batch" size="4" value="1">
+        max <input type="text" name="max_batch" id="max_batch" size="4" value="4">
+      </span>
+      <p class="help">Detections per image are fixed at export time, so a wider batch
+      just runs more images through the engine at once — nothing else about the output
+      changes. <strong>Fixed</strong> builds one profile at exactly that size.
+      <strong>Variable</strong> builds an optimization profile TensorRT can run anywhere
+      in <code>[min, max]</code>, tuned for <code>max</code> — pick this if the number of
+      images you'll actually submit at once varies. Only applies to a local build; a
+      remote build node ignores this for now.</p>
+    {% else %}
+      <input type="text" value="1" size="6" disabled>
+      <p class="help" style="color:#d98d45;"><strong>Fixed at 1:</strong> this
+      architecture's exported graph has no batch axis, so TensorRT would silently repeat
+      one image's detections across the whole batch if a wider profile were allowed —
+      the same cap <code>chachak.bundle_export</code> already applies.</p>
+    {% endif %}
+  </div>
+
+  <div class="form-row">
+    <label for="gpu_infer">
+      <input type="checkbox" name="gpu_infer" id="gpu_infer" value="1">
+      Also ship the GPU inference script
+    </label>
+    <p class="help">Adds <code>infer_gpu.py</code>, a vendored <code>gpu_infer/</code> runtime
+    and <code>requirements-gpu.txt</code> to the exported bundle, alongside the ordinary
+    <code>infer.py</code>. It runs the same pipeline entirely on the GPU — frames stay in device
+    memory and engine work is submitted without blocking between calls — and its detections are
+    <strong>byte-identical</strong> to <code>infer.py</code>'s, so switching needs no
+    re-validation. Needs a CUDA GPU at run time.
+    <br>Nothing else about the bundle changes; leave it off for a bundle identical to what this
+    action produced before. Requires a trainer service (or build node) new enough to know the
+    option — if it silently didn't happen, the export run says so on <code>bundle error</code>.</p>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Export to TensorRT">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+{% if batch_aware %}
+<script>
+  var variableBatch = document.getElementById("variable_batch");
+  var batchRangeRow = document.getElementById("batch_range_row");
+  var fixedBatchSize = document.getElementById("batch_size");
+  function syncBatchMode() {
+    var variable = variableBatch.checked;
+    batchRangeRow.style.display = variable ? "" : "none";
+    fixedBatchSize.disabled = variable;
+  }
+  variableBatch.addEventListener("change", syncBatchMode);
+  syncBatchMode();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+{% if report.status == "running" %}<meta http-equiv="refresh" content="5">{% endif %}
+<style>
+  .cs-totals td, .cs-totals th { padding: 4px 12px 4px 0; }
+  .cs-low { color: #ba2121; font-weight: bold; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p><a href="{{ changelist_url }}">← Datasets</a></p>
+
+{% if not report %}
+  <p>No consensus has been built for {{ dataset.name }} yet — run
+     <em>Build consensus from annotators / source labels…</em> on the dataset list.</p>
+{% elif report.status == "running" %}
+  <p>Building the consensus of {{ report.participants|join:", " }}… this page refreshes itself.</p>
+{% elif report.status == "error" %}
+  <p class="errornote">The consensus run failed: {{ report.error }}</p>
+{% else %}
+  <p>Consensus of <strong>{{ report.participants|join:", " }}</strong> at IoU ≥ {{ report.iou_threshold }},
+     built {{ report.generated_at }}.</p>
+
+  <table class="cs-totals">
+    <tr><th>Images with labels</th><td>{{ report.totals.images|default:0 }}</td>
+        <th>Contested</th><td>{{ report.totals.contested|default:0 }}</td></tr>
+    <tr><th>Boxes kept</th><td>{{ report.totals.kept|default:0 }}</td>
+        <th>Dropped (under half the votes)</th><td>{{ report.totals.dropped|default:0 }}</td></tr>
+    <tr><th>Kept on a tie</th><td>{{ report.totals.ties|default:0 }}</td>
+        <th>Class disagreements</th><td>{{ report.totals.class_conflicts|default:0 }}</td></tr>
+    <tr><th>Group boxes replaced by the split</th><td>{{ report.totals.group_boxes|default:0 }}</td>
+        <th>Tag disagreements</th><td>{{ report.totals.tag_conflicts|default:0 }}</td></tr>
+    <tr><th>Images nobody labeled</th><td>{{ report.totals.unlabeled|default:0 }}</td><th></th><td></td></tr>
+  </table>
+
+  <h2>Agreement between label sets</h2>
+  <p>Over the images both labeled: boxes they drew on the same object with the same class
+     (agree), and boxes only one of them drew or labeled differently. F1 = 2·agree / all boxes drawn.</p>
+  <table>
+    <thead><tr><th>A</th><th>B</th><th>Images both labeled</th><th>Agree</th>
+               <th>Only A</th><th>Only B</th><th>F1</th></tr></thead>
+    <tbody>
+    {% for pair in report.pairs %}
+      <tr><td>{{ pair.a }}</td><td>{{ pair.b }}</td><td>{{ pair.both }}</td><td>{{ pair.agree }}</td>
+          <td>{{ pair.a_only }}</td><td>{{ pair.b_only }}</td>
+          <td{% if pair.f1 is not None and pair.f1 < 0.8 %} class="cs-low"{% endif %}>{{ pair.f1|default_if_none:"—" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Promote</h2>
+  {% if label_files %}
+    <p><a href="{{ preview_base }}">Preview the consensus labels</a> — {{ label_files }} label file(s) in
+       <code>target/{{ dataset.name }}/_consensus/</code>.</p>
+    <form action="{{ promote_url }}" method="post"
+          onsubmit="return confirm('Move the consensus labels into {{ dataset.name }}\'s source labels/, overwriting labels of the same images?');">
+      {% csrf_token %}
+      <input type="submit" class="default" value="Promote consensus to source labels">
+    </form>
+  {% else %}
+    <p>The consensus folder holds no label files — already promoted, or nothing was labeled.</p>
+  {% endif %}
+
+  <h2>Contested images ({{ contested_total }})</h2>
+  {% if contested %}
+    <p>Worst agreement first{% if contested_total > contested|length %}; the first {{ contested|length }} shown{% endif %}.
+       Agreement = share of objects every voter drew with the same class.</p>
+    <table>
+      <thead><tr><th>Image</th><th>Voters</th><th>Agreement</th><th>Kept</th><th>Dropped</th>
+                 <th>Ties</th><th>Class</th><th>Group</th><th>Tags</th></tr></thead>
+      <tbody>
+      {% for row in contested %}
+        <tr>
+          <td><a href="{{ preview_base }}&start={{ row.index }}">{{ row.image }}</a></td>
+          <td>{{ row.voters }}</td><td>{{ row.agreement }}</td><td>{{ row.kept }}</td>
+          <td>{{ row.dropped }}</td><td>{{ row.ties }}</td><td>{{ row.class_conflicts }}</td>
+          <td>{{ row.group_boxes }}</td><td>{{ row.tag_conflicts }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>None — every labeled image agreed.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

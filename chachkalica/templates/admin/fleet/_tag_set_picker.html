@@ -1,0 +1,79 @@
+{% comment %} The tag-set picker on both project-setup pages. Tag sets are built on their
+   own admin page (Fleet → Tag sets); here they are only assigned — any number
+   per dataset. A project's interface is fixed when it is created, so this is
+   the moment to choose, and the moment every tag's classes are checked
+   against the dataset's classes.txt. Links are relative to the dataset
+   changelist this action posts to, so they resolve on a section front too. {% endcomment %}
+<h2 style="margin-top: 20px;">Annotation tags</h2>
+<p class="help">
+  The extra questions annotators answer beyond drawing boxes and polygons. The ticked
+  tag sets are assigned to the dataset{{ datasets|length|pluralize }} and compiled into the
+  labeling interface of every project created below. Each tag is tied to classes: a
+  box-wide tag is only asked on boxes of those classes, and nothing is set up unless
+  every tag's classes are in the dataset's <code>classes.txt</code>.
+  Build or edit sets under <a href="../tagset/">Tag sets</a>
+  (<a href="../tagset/add/" target="_blank">+ add one</a>).
+</p>
+
+<table style="margin-bottom: 12px;">
+  <thead><tr><th>Dataset</th><th>Classes</th><th>Current tag sets</th>{% if tag_problem_count %}<th>Problems</th>{% endif %}</tr></thead>
+  <tbody>
+    {% for row in dataset_rows %}
+      <tr>
+        <td>{{ row.dataset.name }}</td>
+        <td>{% for c in row.classes %}<code>{{ c }}</code>{% if not forloop.last %}, {% endif %}{% empty %}<span style="color: #ba2121;">no readable classes.txt</span>{% endfor %}</td>
+        <td>{% for t in row.tag_sets %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% empty %}— none —{% endfor %}</td>
+        {% if tag_problem_count %}
+          <td>{% for p in row.problems %}<div style="color: #ba2121;">{{ p }}</div>{% empty %}<span class="help">ok</span>{% endfor %}</td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if offer_keep %}
+  <p>
+    <label><input type="radio" name="tag_set_mode" value="{{ keep_tag_sets }}" {% if tag_set_mode == keep_tag_sets %}checked{% endif %}>
+      Keep each dataset's current sets</label><br>
+    <label><input type="radio" name="tag_set_mode" value="{{ assign_tag_sets }}" {% if tag_set_mode == assign_tag_sets %}checked{% endif %}>
+      Give every selected dataset exactly the sets ticked below</label>
+  </p>
+{% else %}
+  <input type="hidden" name="tag_set_mode" value="{{ assign_tag_sets }}">
+{% endif %}
+
+<table id="tag-set-choices" style="margin-bottom: 12px;">
+  <thead><tr><th></th><th>Tag set</th><th>Frame-wide (classes)</th><th>Box-wide (classes)</th><th></th></tr></thead>
+  <tbody>
+    {% for tag_set in tag_sets %}
+      <tr>
+        <td><input type="checkbox" name="tag_sets" value="{{ tag_set.pk }}" id="tag_set_{{ tag_set.pk }}"
+                   {% if tag_set.pk|stringformat:"s" in chosen_tag_sets %}checked{% endif %}></td>
+        <td><label for="tag_set_{{ tag_set.pk }}"><strong>{{ tag_set.name }}</strong></label></td>
+        <td>{% for tag in tag_set.tags.all %}{% if tag.scope != "region" %}<code>{{ tag.name }}</code> <span class="help">({{ tag.cleaned_classes|join:", "|default:"no classes!" }})</span><br>{% endif %}{% endfor %}</td>
+        <td>{% for tag in tag_set.tags.all %}{% if tag.scope == "region" %}<code>{{ tag.name }}</code> <span class="help">({{ tag.cleaned_classes|join:", "|default:"no classes!" }})</span><br>{% endif %}{% endfor %}</td>
+        <td><a href="../tagset/{{ tag_set.pk }}/change/" target="_blank">Edit set</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="help">No tag sets yet — projects get boxes and polygons only.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% include "admin/fleet/_annotation_tag_push.html" %}
+
+<script>
+(function () {
+  // In "keep" mode the ticks mean nothing, so grey them out.
+  var radios = document.querySelectorAll('input[name="tag_set_mode"][type="radio"]');
+  if (!radios.length) return;
+  function sync() {
+    var keep = document.querySelector('input[name="tag_set_mode"]:checked').value === "{{ keep_tag_sets }}";
+    document.querySelectorAll('#tag-set-choices input[name="tag_sets"]').forEach(function (box) {
+      box.disabled = keep;
+    });
+  }
+  radios.forEach(function (r) { r.addEventListener("change", sync); });
+  sync();
+})();
+</script>

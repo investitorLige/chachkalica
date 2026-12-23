@@ -1,0 +1,200 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+  #pv-stage { position: relative; display: inline-block; max-width: 100%; }
+  #pv-stage img { display: block; max-width: 100%; height: auto; }
+  #pv-stage canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+  #pv-controls { margin: 10px 0; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  #pv-controls .pv-group { display: flex; gap: 6px; align-items: center; }
+  #pv-status { margin: 6px 0; font-weight: 600; }
+  #pv-error { color: #ba2121; margin: 6px 0; }
+  #pv-metric { margin: 6px 0 12px; padding: .6em .8em; background: #f5f5f5; color: #222; border-radius: 4px; font-size: 12px; }
+  #pv-metric code { background: #e8e8e8; color: #222; padding: 0 3px; border-radius: 3px; }
+  #pv-breakdown { font-weight: 600; }
+  .pv-legend span { display: inline-block; margin-right: 14px; }
+  .pv-swatch { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: middle; }
+</style>
+
+<p class="help">Model/run <strong>{{ subject_name }}</strong> · the {{ image_count }} validation
+image{{ image_count|pluralize }} this training run struggled with most, hardest first.
+Boxes are what the model predicted; toggle ground truth to see what it should have found.
+Use ← / → or the buttons to step through.</p>
+
+{% if run_choices %}
+<div id="pv-run-picker" style="margin: 10px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+  <label for="pv-run-select"><strong>Internal run</strong></label>
+  <select id="pv-run-select">
+    {% for choice in run_choices %}
+      <option value="{{ forloop.counter0 }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endif %}
+
+<div id="pv-metric">
+  Ranking metric: <code>{{ metric }}</code> — {{ metric_description }}
+  (ranked/saved at IoU ≥ {{ iou_threshold }}, score ≥ {{ score_threshold }}{% if operating_nms_threshold %}, class-aware NMS {{ operating_nms_threshold }}{% endif %}; up to {{ max_display_predictions|default:"20" }} highest-confidence predictions saved per image; use the confidence slider to filter visible predictions).
+  <div id="pv-breakdown"></div>
+</div>
+
+<div id="pv-controls">
+  <div class="pv-group">
+    <button type="button" id="pv-prev" class="button">← Prev</button>
+    <input type="number" id="pv-index" value="1" min="1" max="{{ image_count }}" style="width:5em">
+    <span>/ <span id="pv-count">{{ image_count }}</span></span>
+    <button type="button" id="pv-next" class="button">Next →</button>
+  </div>
+  <div class="pv-group">
+    <label for="pv-conf">Confidence ≥ <span id="pv-conf-val">{{ score_threshold|default:"0.25" }}</span></label>
+    <input type="range" id="pv-conf" min="0" max="1" step="0.001" value="{{ score_threshold|default:"0.25" }}">
+  </div>
+  <div class="pv-group">
+    <label><input type="checkbox" id="pv-gt" checked> Show ground truth</label>
+  </div>
+  <div class="pv-legend">
+    <span><span class="pv-swatch" style="background:#00c853"></span>prediction</span>
+    <span><span class="pv-swatch" style="background:#ff3d00"></span>ground truth</span>
+  </div>
+</div>
+
+<div id="pv-status"></div>
+<div id="pv-error"></div>
+
+<div id="pv-stage">
+  <img id="pv-img" alt="">
+  <canvas id="pv-canvas"></canvas>
+</div>
+
+<p style="margin-top:12px"><a href="../" class="button cancel-link">{{ back_label|default:"Back to models" }}</a></p>
+
+<script>
+(function () {
+  var QUERY = "{{ query|safe }}";
+  var COUNT = {{ image_count }};
+  var RUN_CHOICES = {{ run_choices_json|default:"[]"|safe }};
+  var PRED_COLOR = "#00c853", GT_COLOR = "#ff3d00";
+
+  var img = document.getElementById("pv-img");
+  var canvas = document.getElementById("pv-canvas");
+  var ctx = canvas.getContext("2d");
+  var idxInput = document.getElementById("pv-index");
+  var countEl = document.getElementById("pv-count");
+  var runSelect = document.getElementById("pv-run-select");
+  var confInput = document.getElementById("pv-conf");
+  var confVal = document.getElementById("pv-conf-val");
+  var gtToggle = document.getElementById("pv-gt");
+  var statusEl = document.getElementById("pv-status");
+  var errorEl = document.getElementById("pv-error");
+  var breakdownEl = document.getElementById("pv-breakdown");
+
+  var index = 0;            // 0-based
+  var current = null;       // latest {predictions, ground_truth, difficulty, ...}
+
+  function draw() {
+    var w = img.clientWidth, h = img.clientHeight;
+    if (!w || !h) return;
+    canvas.width = w; canvas.height = h;
+    canvas.style.width = w + "px"; canvas.style.height = h + "px";
+    ctx.clearRect(0, 0, w, h);
+    if (!current) return;
+
+    if (gtToggle.checked && current.ground_truth) {
+      current.ground_truth.forEach(function (b) { drawBox(b, w, h, GT_COLOR, b.class_name); });
+    }
+    var thr = parseFloat(confInput.value);
+    (current.predictions || []).forEach(function (b) {
+      if (b.confidence < thr) return;
+      drawBox(b, w, h, PRED_COLOR, b.class_name + " " + Math.round(b.confidence * 100) + "%");
+    });
+  }
+
+  function drawBox(b, w, h, color, label) {
+    var x = (b.cx - b.w / 2) * w, y = (b.cy - b.h / 2) * h;
+    var bw = b.w * w, bh = b.h * h;
+    ctx.lineWidth = 2; ctx.strokeStyle = color;
+    ctx.strokeRect(x, y, bw, bh);
+    if (label) {
+      ctx.font = "13px sans-serif";
+      var tw = ctx.measureText(label).width;
+      var ty = y - 16 >= 0 ? y - 16 : y;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, ty, tw + 8, 16);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(label, x + 4, ty + 12);
+    }
+  }
+
+  function showBreakdown() {
+    if (!current || current.difficulty == null) { breakdownEl.textContent = ""; return; }
+    if (current.f1 != null) {
+      breakdownEl.textContent = "This image · difficulty " + current.difficulty
+        + " = 1 - F1 " + current.f1 + " + 0.25 × localization penalty "
+        + current.localization_penalty + " · " + current.missed + " missed, "
+        + current.false_positives + " false positive(s), " + current.wrong_class + " wrong class";
+    } else {
+      breakdownEl.textContent = "This image · difficulty " + current.difficulty
+        + " = " + current.missed + " missed + " + current.false_positives + " false positive(s) + "
+        + current.wrong_class + " wrong class + " + current.loc_error + " localization slack";
+    }
+  }
+
+  function load(i) {
+    if (i < 0 || i >= COUNT) return;
+    index = i;
+    idxInput.value = i + 1;
+    current = null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    errorEl.textContent = "";
+    statusEl.textContent = "Loading image " + (i + 1) + " / " + COUNT + "…";
+    fetch("data/?" + QUERY + "&index=" + i)
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (index !== i) return;  // superseded by a newer navigation
+        if (!res.ok) { errorEl.textContent = res.j.error || "failed to load"; statusEl.textContent = ""; return; }
+        current = res.j;
+        img.src = "image/?" + QUERY + "&image_token=" + encodeURIComponent(current.image_token);
+        var saved = (current.predictions || []).length;
+        var np = current.num_predictions == null ? saved : current.num_predictions;
+        var ng = (current.ground_truth || []).length;
+        statusEl.textContent = (current.image || "") + " — " + np + " prediction(s)"
+          + (saved < np ? " (" + saved + " highest-confidence saved)" : "")
+          + ", " + ng + " ground-truth box(es)";
+        showBreakdown();
+        // The image load event draws boxes only after this exact signed image arrives.
+      })
+      .catch(function (e) { if (index === i) { errorEl.textContent = String(e); statusEl.textContent = ""; } });
+  }
+
+  img.addEventListener("load", draw);
+  window.addEventListener("resize", draw);
+  confInput.addEventListener("input", function () { confVal.textContent = confInput.value; draw(); });
+  gtToggle.addEventListener("change", draw);
+  document.getElementById("pv-prev").addEventListener("click", function () { load(index - 1); });
+  document.getElementById("pv-next").addEventListener("click", function () { load(index + 1); });
+  idxInput.addEventListener("change", function () {
+    var v = parseInt(idxInput.value, 10);
+    if (!isNaN(v)) load(Math.min(Math.max(v - 1, 0), COUNT - 1));
+  });
+  if (runSelect) {
+    runSelect.addEventListener("change", function () {
+      var choice = RUN_CHOICES[parseInt(runSelect.value, 10)];
+      if (!choice) return;
+      QUERY = choice.query;
+      COUNT = choice.count;
+      idxInput.max = COUNT;
+      countEl.textContent = COUNT;
+      load(0);
+    });
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") load(index - 1);
+    else if (e.key === "ArrowRight") load(index + 1);
+  });
+
+  if (COUNT > 0) load(0);
+  else statusEl.textContent = "No hard images recorded for this run.";
+})();
+</script>
+{% endblock %}

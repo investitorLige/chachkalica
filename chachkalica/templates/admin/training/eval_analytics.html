@@ -1,0 +1,517 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_charts.css' %}">
+<style>
+  .ev-cmp { max-width: 1100px; }
+  .ev-cmp h2 { margin-top: 1.6em; border-bottom: 1px solid #ccc; padding-bottom: .3em; }
+  .ev-cmp table { border-collapse: collapse; margin: 12px 0; }
+  .ev-cmp th, .ev-cmp td { padding: 6px 14px; border-bottom: 1px solid #e0e0e0; text-align: right; }
+  .ev-cmp th.rowlabel, .ev-cmp td.rowlabel { text-align: left; font-weight: 600; }
+  .ev-cmp thead th { text-align: right; vertical-align: bottom; }
+  .ev-cmp thead th.rowlabel { text-align: left; }
+  .ev-cmp .arch { display: block; font-weight: 400; font-size: 11px; color: #888; }
+  .ev-cmp .ds { display: block; font-weight: 400; font-size: 11px; color: #888; }
+  .ev-cmp .ts { display: block; font-weight: 400; font-size: 11px; color: #888; }
+  .ev-cmp td.best { background: #e3f6e6; color: #14692b; font-weight: 700; }
+  .ev-cmp td.na { color: #bbb; }
+  .ev-cmp .note { color: #777; font-size: 12px; }
+  .ev-cmp h3 { margin: 0 0 .2em; font-size: 14px; }
+  .ev-cmp h3 .arch { display: inline; font-size: 12px; }
+  .ev-cmp .cmx-grid { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  .ev-cmp .cmx-block { margin: 6px 0 12px; }
+  /* The matrix carries its own light palette (explicit background + dark text) so the
+     class labels stay legible under the admin's dark theme too — inherited light text on
+     the pale label cells would otherwise render white-on-white. */
+  .ev-cmp table.cmx { border-collapse: collapse; background: #fff; }
+  .ev-cmp table.cmx th, .ev-cmp table.cmx td {
+    border: 1px solid #dcdcdc; padding: 5px 12px; text-align: right;
+    font-variant-numeric: tabular-nums; color: #222; background-color: #fff;
+  }
+  .ev-cmp table.cmx thead th { text-align: center; font-size: 12px; color: #333; font-weight: 600; }
+  .ev-cmp table.cmx th.corner { text-align: left; font-weight: 400; font-size: 11px; color: #666; }
+  .ev-cmp table.cmx th.rowlabel { text-align: left; background: #f2f2f2; color: #222; }
+  /* Correct detections shade green with their row share; confusions and background
+     cells (misclassifications, false positives, misses) shade red. */
+  .ev-cmp table.cmx td.cmcell,
+  .ev-cmp table.cmx td.diag {
+    color: #fff !important;
+    font-weight: 700;
+  }
+  .ev-cmp table.cmx td.cmcell { background: rgba(198, 40, 40, calc(var(--i) * 0.82)); }
+  .ev-cmp table.cmx td.diag { background: rgba(20, 120, 55, calc(var(--i) * 0.9)); }
+  .ev-cmp table.cmx td.zero { color: #fff !important; }
+  .ev-cmp .axis-note { color: #777; font-size: 12px; margin: .2em 0 0; }
+  .ev-cmp .cmx-controls { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; font-size: 12px; color: #555; }
+  .ev-cmp .cmx-controls label { font-weight: 600; }
+  .ev-cmp .cmx-slider { flex: 0 0 180px; }
+  .ev-cmp .cmx-value { font-variant-numeric: tabular-nums; font-weight: 700; color: #222; min-width: 3ch; }
+  .ev-cmp .hard-links { list-style: none; margin: 0; padding: 0; }
+  .ev-cmp .hard-links li { padding: 6px 0; border-bottom: 1px solid #e0e0e0; }
+  .ev-cmp .hard-links .button { margin-left: 10px; }
+  .tagcmp-controls { margin: 10px 0; display: flex; gap: 14px; align-items: center;
+                     flex-wrap: wrap; }
+  .tagcmp-controls label { font-size: 12px; color: #555; }
+  #tagcmp td.absent { color: #bbb; font-style: italic; }
+  #tagcmp .pop { color: #888; font-size: 11px; }
+  #tagcmp .warn { border-left: 4px solid #b8860b; background: #fff8e1; color: #4a3a00;
+                  padding: 8px 12px; margin: 8px 0; font-size: 12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ev-cmp">
+{% if h2h %}
+{% include "admin/eval_pipelines/_head_to_head.html" %}
+{% else %}
+<p class="note">Comparing {{ columns|length }} evaluated model(s). Best value per row is highlighted;
+   count rows (predictions/targets/images) are context, not scored.</p>
+
+<h2>Overall metrics</h2>
+<table>
+  <thead>
+    <tr>
+      <th class="rowlabel">Metric</th>
+      {% for col in columns %}
+        <th>{{ col.model }}<span class="arch">{{ col.arch }}</span><span class="ds">on {{ col.dataset }}</span>{% if col.evaluated_at %}<span class="ts">evaluated {{ col.evaluated_at }}</span>{% endif %}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in overall_rows %}
+      <tr>
+        <td class="rowlabel">{{ row.label }}</td>
+        {% for cell in row.cells %}
+          {% if cell.value is None %}<td class="na">—</td>
+          {% else %}<td class="{% if cell.is_best %}best{% endif %}">{{ cell.value|floatformat:4 }}</td>{% endif %}
+        {% endfor %}
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>Per-eval detail</h2>
+<p class="note">
+  <strong>Worst images</strong> ranks an eval's own frames by difficulty (missed detections,
+  false positives, wrong class, loose boxes) — the same ranking training's "hardest val
+  images" viewer uses, sized to the worst 10% rather than a fixed count.
+  <strong>Tag analytics</strong> re-scores the same eval over slices of its dataset —
+  by annotation tag, and by measures computed from the eval itself such as how crowded the
+  frame is or how big the box is. Neither re-runs the model.
+</p>
+<ul class="hard-links">
+  {% for col in columns %}
+    <li>
+      <strong>{{ col.model }}</strong> <span class="arch">{{ col.arch }} · on {{ col.dataset }}</span>
+      {% if col.hard_images_url %}
+        <a class="button" href="{{ col.hard_images_url }}">View worst images</a>
+      {% else %}
+        <span class="note">— no worst-images artifact for this eval</span>
+      {% endif %}
+      {% if col.tag_analytics_url %}
+        <a class="button" href="{{ col.tag_analytics_url }}">Tag analytics</a>
+      {% else %}
+        <span class="note">— {{ col.tag_analytics_note }}</span>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>
+
+{% if confusion_matrices %}
+  <h2>Confusion matrix</h2>
+  <p class="note">Rows are ground truth, columns are predictions, so the diagonal is
+     correct detections. The <em>background</em> row counts spurious predictions
+     (false positives) and the <em>background</em> column counts missed objects.
+     Each cell is shaded by its row (share of that ground-truth class): green on the
+     diagonal, red for confusions and background.</p>
+  <div class="cmx-grid">
+  {% for cm in confusion_matrices %}
+    <div class="cmx-block"{% if cm.interactive %} data-cm-id="{{ cm.id }}" data-cm-background="{{ cm.interactive.background_index }}" data-cm-default="{{ cm.conf_threshold|default:'0.25' }}"{% endif %}>
+    <h3>{{ cm.model }} <span class="arch">{{ cm.arch }} · on {{ cm.dataset }}</span></h3>
+    {% if cm.interactive %}
+      {{ cm.interactive|json_script:cm.json_id }}
+      <div class="cmx-controls">
+        <label for="cmslider-{{ cm.id }}">Confidence threshold</label>
+        <input type="range" id="cmslider-{{ cm.id }}" class="cmx-slider"
+               min="{{ cm.interactive.floor|stringformat:'.2f' }}" max="0.99" step="0.01"
+               value="{{ cm.conf_threshold|default:'0.25' }}">
+        <output class="cmx-value" for="cmslider-{{ cm.id }}">{{ cm.conf_threshold|default:'0.25' }}</output>
+      </div>
+    {% endif %}
+    <table class="cmx" {% if cm.interactive %}data-cm-table="{{ cm.id }}"{% endif %}>
+      <thead>
+        <tr>
+          <th class="corner">truth ＼ pred</th>
+          {% for label in cm.axis %}<th>{{ label }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody{% if cm.interactive %} id="cmbody-{{ cm.id }}"{% endif %}>
+        {% for row in cm.rows %}
+          <tr>
+            <th class="rowlabel">{{ row.label }}</th>
+            {% for cell in row.cells %}
+              <td class="{% if cell.is_diagonal %}diag{% else %}cmcell{% endif %}{% if cell.value == 0 %} zero{% endif %}"
+                  style="--i: {{ cell.intensity }}">{{ cell.value }}</td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if cm.iou_threshold %}<p class="axis-note">Matched at IoU ≥ {{ cm.iou_threshold }}{% if cm.conf_threshold %}, confidence ≥ <span{% if cm.interactive %} id="cmnote-{{ cm.id }}"{% endif %}>{{ cm.conf_threshold }}</span>{% endif %}.</p>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}
+
+<details id="curvecmp" data-url="{{ tag_compare_url }}" data-evals="{{ eval_tokens }}"{% if h2h %} open{% endif %}>
+  <summary><h2 style="display:inline-block">Curves</h2></summary>
+  <p class="note">
+    The same evals as continuous curves instead of one number each: every confidence
+    threshold at once, and any measured tag along its own raw axis. That axis is the same
+    for every eval &mdash; a 5%-of-frame box is a 5%-of-frame box on any dataset &mdash; so
+    unlike the per-tag table below, nothing here was cut per dataset. Loaded on demand.
+  </p>
+  <div class="tgc-grid">
+    <div class="tgc-card">
+      <div class="tgc-head">
+        <h3>Across confidence</h3>
+        <select id="curvecmp-metric" aria-label="metric">
+          <option value="f1">F1</option><option value="precision">precision</option>
+          <option value="recall">recall</option>
+        </select>
+      </div>
+      <p class="sub">Dots mark where each eval was actually scored. Two models compared at
+        two different thresholds can look further apart than they are.</p>
+      <div class="tgc-plot"><canvas id="curvecmp-conf"></canvas><div class="tgc-status">Open to load.</div></div>
+      <p class="tgc-caption" id="curvecmp-best"></p>
+    </div>
+    <div class="tgc-card">
+      <h3>Precision&ndash;recall</h3>
+      <p class="sub">All classes together, on each eval's deployed set. Up and to the right is better.</p>
+      <div class="tgc-plot"><canvas id="curvecmp-pr"></canvas></div>
+    </div>
+    <div class="tgc-card wide">
+      <div class="tgc-head">
+        <h3>Along a measured tag</h3>
+        <span>
+          <select id="curvecmp-tag" aria-label="tag"></select>
+          <select id="curvecmp-tag-metric" aria-label="metric"></select>
+        </span>
+      </div>
+      <p class="sub">Each point scores an equal share of that eval's own population, placed at
+        the share's median value.</p>
+      <div class="tgc-plot tall"><canvas id="curvecmp-measure"></canvas><div class="tgc-status">Pick a tag.</div></div>
+      <p class="tgc-caption" id="curvecmp-measure-note"></p>
+    </div>
+  </div>
+</details>
+
+<details id="tagcmp" data-url="{{ tag_compare_url }}" data-evals="{{ eval_tokens }}">
+  <summary><h2 style="display:inline-block">Per-tag comparison</h2></summary>
+  <p class="note">
+    The same evals, cut by one tag at a time &mdash; which model wins on night frames, on
+    small boxes, on crowded scenes. Nothing is re-run; each column is re-scored from the
+    match outcomes it already recorded. Loaded on demand, because every column has to parse
+    its own match table.
+  </p>
+  <div class="tagcmp-controls">
+    <label for="tagcmp-tag">tag</label> <select id="tagcmp-tag"></select>
+    <label for="tagcmp-metric">metric</label> <select id="tagcmp-metric"></select>
+    <button type="button" class="button" id="tagcmp-go">Compare</button>
+  </div>
+  <div id="tagcmp-out"></div>
+</details>
+
+{% if class_rows and not h2h %}
+  <h2>Per-class AP</h2>
+  <table>
+    <thead>
+      <tr>
+        <th class="rowlabel">Class</th>
+        <th class="rowlabel">Metric</th>
+        {% for col in columns %}<th>{{ col.model }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for crow in class_rows %}
+        <tr>
+          <td class="rowlabel" rowspan="2">{{ crow.class_name }}</td>
+          <td class="rowlabel">AP@50</td>
+          {% for cell in crow.ap50 %}
+            {% if cell.value is None %}<td class="na">—</td>
+            {% else %}<td class="{% if cell.is_best %}best{% endif %}">{{ cell.value|floatformat:4 }}</td>{% endif %}
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="rowlabel">AP@50-95</td>
+          {% for cell in crow.ap50_95 %}
+            {% if cell.value is None %}<td class="na">—</td>
+            {% else %}<td class="{% if cell.is_best %}best{% endif %}">{{ cell.value|floatformat:4 }}</td>{% endif %}
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+<p style="margin-top:1.5em"><a href="../" class="button cancel-link">Back to eval runs</a></p>
+</div>
+
+<script src="{% static 'training/chart.umd.min.js' %}"></script>
+<script src="{% static 'eval_pipelines/tag_charts.js' %}"></script>
+<script>
+(function () {
+  "use strict";
+
+  // Rebuild a confusion matrix from its stored event histogram at the slider's
+  // confidence threshold. Mirrors metrics._matrix_from_confusion_data: matches at or
+  // above the cut stay on [truth][pred], matches below become misses ([truth][bg]),
+  // false positives below the cut vanish, never-claimed ground truths are always misses.
+  function buildMatrix(data, threshold) {
+    var background = data.background_index;
+    var size = background + 1;
+    var matrix = [];
+    for (var i = 0; i < size; i++) {
+      matrix.push(new Array(size).fill(0));
+    }
+    var cut = Math.max(0, Math.min(100, Math.round(threshold * 100)));
+
+    data.matched.forEach(function (row) {
+      var truth = row[0], pred = row[1], bucket = row[2], count = row[3];
+      if (bucket >= cut) { matrix[truth][pred] += count; }
+      else { matrix[truth][background] += count; }
+    });
+    data.false_positives.forEach(function (row) {
+      var pred = row[0], bucket = row[1], count = row[2];
+      if (bucket >= cut) { matrix[background][pred] += count; }
+    });
+    data.misses.forEach(function (count, truth) {
+      matrix[truth][background] += count;
+    });
+    return matrix;
+  }
+
+  function render(tbody, data, matrix) {
+    var background = data.background_index;
+    var axis = data.labels.concat(["background"]);
+    var html = "";
+    for (var i = 0; i < matrix.length; i++) {
+      var rowTotal = matrix[i].reduce(function (a, b) { return a + b; }, 0);
+      html += "<tr><th class=\"rowlabel\">" + axis[i] + "</th>";
+      for (var j = 0; j < matrix[i].length; j++) {
+        var value = matrix[i][j];
+        var isDiagonal = i === j && i !== background;
+        var intensity = rowTotal ? (value / rowTotal) : 0;
+        var cls = isDiagonal ? "diag" : "cmcell";
+        if (value === 0) { cls += " zero"; }
+        html += "<td class=\"" + cls + "\" style=\"--i: " + intensity.toFixed(4) + "\">" + value + "</td>";
+      }
+      html += "</tr>";
+    }
+    tbody.innerHTML = html;
+  }
+
+  document.querySelectorAll(".cmx-block[data-cm-id]").forEach(function (block) {
+    var id = block.getAttribute("data-cm-id");
+    var script = document.getElementById("cmdata-" + id);
+    var slider = document.getElementById("cmslider-" + id);
+    var tbody = document.getElementById("cmbody-" + id);
+    if (!script || !slider || !tbody) { return; }
+
+    var data;
+    try { data = JSON.parse(script.textContent); } catch (e) { return; }
+
+    var output = block.querySelector(".cmx-value");
+    var note = document.getElementById("cmnote-" + id);
+
+    function update() {
+      var threshold = parseFloat(slider.value);
+      var label = threshold.toFixed(2);
+      if (output) { output.textContent = label; }
+      if (note) { note.textContent = label; }
+      render(tbody, data, buildMatrix(data, threshold));
+    }
+
+    slider.addEventListener("input", update);
+    update();
+  });
+})();
+
+// ---------------------------------------------------------------- per-tag
+// The tag comparison grid. Everything here is fetched, never precomputed: each
+// column has to parse its own match table, so a section most visits never open
+// must not be on the page-load path.
+(function () {
+  "use strict";
+  const root = document.getElementById("tagcmp");
+  if (!root) { return; }
+  const tagSelect = document.getElementById("tagcmp-tag");
+  const metricSelect = document.getElementById("tagcmp-metric");
+  const out = document.getElementById("tagcmp-out");
+  const base = root.dataset.url + "?evals=" + encodeURIComponent(root.dataset.evals);
+  let tags = [], frameMetrics = [], boxMetrics = [], personMetrics = [], loaded = false;
+
+  const fill = (select, options) => {
+    select.innerHTML = "";
+    options.forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.appendChild(option);
+    });
+  };
+  const number = value => value === null || value === undefined
+    ? "\u2014" : Number(value).toFixed(4);
+
+  function refreshMetrics() {
+    const tag = tags.find(t => t.name === tagSelect.value);
+    const wanted = {box: boxMetrics, person: personMetrics}[tag && tag.kind] || frameMetrics;
+    const previous = metricSelect.value;
+    fill(metricSelect, wanted);
+    if (wanted.some(([value]) => value === previous)) { metricSelect.value = previous; }
+  }
+
+  function render(data) {
+    if (data.error) { out.textContent = data.error; return; }
+    const warnings = (data.warnings || []).concat(data.notes || []);
+    const head = data.columns.map(column =>
+      `<th>${column.label}${column.absent ? " <span class=\"pop\">(no such tag)</span>" : ""}</th>`).join("");
+    const body = data.rows.map(row => {
+      const cells = row.cells.map(cell => cell.absent
+        ? '<td class="absent">n/a</td>'
+        : `<td${cell.is_best ? ' class="best"' : ""}>${number(cell.value)}`
+          + `<div class="pop">${cell.population} ${data.population_label}</div></td>`).join("");
+      return `<tr><td class="rowlabel">${row.value}</td>${cells}</tr>`;
+    }).join("");
+    out.innerHTML =
+      warnings.map(w => `<div class="warn">${w}</div>`).join("")
+      + `<table><thead><tr><th class="rowlabel">${data.label} &mdash; `
+      + `${data.metric_label}</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  }
+
+  function loadTags() {
+    if (loaded) { return; }
+    loaded = true;
+    out.textContent = "Loading\u2026";
+    fetch(base + "&mode=tags", {credentials: "same-origin"})
+      .then(r => r.json())
+      .then(data => {
+        out.textContent = "";
+        if (data.error) { out.textContent = data.error; return; }
+        tags = data.tags || [];
+        frameMetrics = data.frame_metrics || [];
+        boxMetrics = data.box_metrics || [];
+        personMetrics = data.person_metrics || [];
+        if (!tags.length) {
+          out.textContent = "None of these evals can be sliced by a tag yet.";
+          return;
+        }
+        const scopeSuffix = {box: "  (box-wide)", person: "  (per person)"};
+        fill(tagSelect, tags.map(t => [t.name,
+          t.label + (scopeSuffix[t.kind] || "")
+                  + (t.source === "auto" ? "  \u00b7 computed" : "")]));
+        refreshMetrics();
+      })
+      .catch(error => { out.textContent = "Could not load the tag list: " + error; });
+  }
+
+  root.addEventListener("toggle", () => { if (root.open) { loadTags(); } });
+  tagSelect.addEventListener("change", refreshMetrics);
+  document.getElementById("tagcmp-go").addEventListener("click", () => {
+    if (!tagSelect.value) { return; }
+    out.textContent = "Scoring\u2026";
+    const query = new URLSearchParams({tag: tagSelect.value, metric: metricSelect.value});
+    fetch(base + "&" + query.toString(), {credentials: "same-origin"})
+      .then(r => r.json()).then(render)
+      .catch(error => { out.textContent = "Could not score the slices: " + error; });
+  });
+})();
+
+// ----------------------------------------------------------------- curves
+// Fetched on open, like the per-tag grid: every eval parses its own match
+// table, which a visit that never opens this section should not pay for.
+(function () {
+  "use strict";
+  const root = document.getElementById("curvecmp");
+  if (!root || !window.TagCharts) { return; }
+  const C = window.TagCharts;
+  const base = root.dataset.url + "?evals=" + encodeURIComponent(root.dataset.evals);
+  const get = params => fetch(base + "&" + new URLSearchParams(params).toString(), { credentials: "same-origin" })
+    .then(r => r.json()).then(data => { if (data.error) { throw new Error(data.error); } return data; });
+  const status = (canvas, text) => {
+    const plot = canvas.parentNode;
+    let node = plot.querySelector(".tgc-status");
+    if (text === null) { if (node) { node.remove(); } return; }
+    if (!node) { node = document.createElement("div"); node.className = "tgc-status"; plot.appendChild(node); }
+    node.textContent = text;
+  };
+  const conf = document.getElementById("curvecmp-conf");
+  const pr = document.getElementById("curvecmp-pr");
+  const measure = document.getElementById("curvecmp-measure");
+  const metric = document.getElementById("curvecmp-metric");
+  const tagSelect = document.getElementById("curvecmp-tag");
+  const tagMetric = document.getElementById("curvecmp-tag-metric");
+  let curveTags = [], loaded = false;
+
+  function fill(select, options, keep) {
+    const previous = select.value;
+    select.innerHTML = "";
+    options.forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value; option.textContent = label; select.appendChild(option);
+    });
+    if (keep && options.some(([value]) => value === previous)) { select.value = previous; }
+  }
+
+  function drawMeasure() {
+    if (!tagSelect.value) { return; }
+    status(measure, "Scoring…");
+    get({ mode: "measure_curve", tag: tagSelect.value, metric: tagMetric.value }).then(data => {
+      status(measure, null);
+      C.compareMeasure(measure, data);
+      const absent = data.series.filter(s => s.absent).map(s => s.label);
+      document.getElementById("curvecmp-measure-note").textContent =
+        (absent.length ? "Not measured on: " + absent.join(", ") + ". " : "")
+        + (data.series.length > 8 ? "Only the first eight evals are drawn." : "");
+    }).catch(error => status(measure, String(error.message || error)));
+  }
+
+  const openCurves = () => {
+    if (!root.open || loaded) { return; }
+    loaded = true;
+    status(conf, "Loading…");
+    get({ mode: "confidence" }).then(data => {
+      status(conf, null);
+      const draw = () => C.compareConfidence(conf, data, metric.value);
+      draw();
+      metric.addEventListener("change", draw);
+      C.comparePR(pr, data);
+      document.getElementById("curvecmp-best").innerHTML = data.series.filter(s => s.best).map(s =>
+        "<b>" + s.label + "</b>: F1 " + C.fixed(s.operating.f1) + " at its threshold "
+        + C.fixed(s.score_threshold, 2) + ", best " + C.fixed(s.best.f1) + " at " + C.fixed(s.best.threshold, 2))
+        .join(" &middot; ");
+    }).catch(error => status(conf, String(error.message || error)));
+
+    get({ mode: "tags" }).then(data => {
+      curveTags = data.curve_tags || [];
+      if (!curveTags.length) { status(measure, "None of these evals has a measured tag yet."); return; }
+      fill(tagSelect, curveTags.map(t => [t.name, t.label]));
+      const refresh = () => {
+        const tag = curveTags.find(t => t.name === tagSelect.value);
+        fill(tagMetric, tag ? tag.metrics : [], true);
+      };
+      refresh();
+      tagSelect.addEventListener("change", () => { refresh(); drawMeasure(); });
+      tagMetric.addEventListener("change", drawMeasure);
+      drawMeasure();
+    }).catch(error => status(measure, String(error.message || error)));
+  };
+  root.addEventListener("toggle", openCurves);
+  // The head-to-head page renders this section open; a <details> parsed open
+  // does not reliably fire "toggle", so load it straight away.
+  openCurves();
+})();
+</script>
+{% endblock %}

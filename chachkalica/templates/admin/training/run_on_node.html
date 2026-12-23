@@ -1,0 +1,58 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Queue the following {{ noun }} on the <strong>GPU pool</strong> — this box and every
+build node. Each starts on the first free GPU, or waits for the one machine you pick.
+On a build node the inputs it needs (datasets, checkpoints, weights) are copied there
+first; only what the node does not already have goes over the network. The results
+come back here when it finishes and are deleted from the node.</p>
+
+<ul>
+  {% for row in rows %}
+    <li>#{{ row.pk }} — {{ row }} <span class="help">({{ row.status }}{% if row.node %}, last on {{ row.node.name }}{% endif %})</span></li>
+  {% endfor %}
+</ul>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label for="node">Run on:</label>
+    <select name="node" id="node">
+      <option value="">Any free GPU (pool)</option>
+      <option value="local">This box only</option>
+      {% for node in nodes %}
+        <option value="{{ node.pk }}">
+          Build node {{ node.name }} only{% if node.gpu_name %} — {{ node.gpu_name }}{% endif %}{% if node.last_status != "ok" %} — last ping: {{ node.last_status }}{% endif %}{% if not node.can_compute %} — build-only?{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <p class="help">Each GPU runs one job at a time; the rest wait in the queue
+    (Training → GPU jobs). A specific node is checked before anything is queued — a
+    build-only node or one that is down is refused here, not halfway through.</p>
+  </div>
+
+  {% if modes %}
+  <div class="form-row">
+    <label for="mode">Start:</label>
+    <select name="mode" id="mode">
+      {% for value, label in modes %}
+        <option value="{{ value }}">{{ label }}</option>
+      {% endfor %}
+    </select>
+    <p class="help">Resume continues from <code>last.pt</code> in the run directory here,
+    which a node run keeps current (checkpoints are copied back every minute or two).</p>
+  </div>
+  {% endif %}
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Queue">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

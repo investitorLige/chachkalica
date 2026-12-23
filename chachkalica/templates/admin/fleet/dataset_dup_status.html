@@ -1,0 +1,140 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .dup-wrap { max-width: 1000px; }
+  .dup-ds { margin: 20px 0; border: 1px solid #1d2a20; border-radius: 8px; padding: 14px 18px; background: #0f1a12; }
+  .dup-ds h2 { margin: 0 0 8px; font-size: 16px; }
+  .dup-stats { color: #9bb7a6; font-size: 13px; margin-bottom: 10px; }
+  .dup-stats strong { color: #34d399; }
+  .dup-table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13px; }
+  .dup-table th, .dup-table td { padding: 6px 8px; border-bottom: 1px solid #1d2a20; text-align: left; vertical-align: middle; }
+  .dup-table form { margin: 0; }
+  .dup-note { color: #9bb7a6; font-size: 12px; margin-top: 6px; }
+  .dup-error { color: #f87171; white-space: pre-wrap; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dup-wrap">
+
+<div class="dup-stats">
+  Status: <strong>{{ dataset.get_dup_status_display }}</strong>
+  {% if dataset.dup_checked_at %} · last checked {{ dataset.dup_checked_at|date:"Y-m-d H:i" }}{% endif %}
+  {% if summary.image_count is not None %} · <strong>{{ summary.image_count }}</strong> image{{ summary.image_count|pluralize }}{% endif %}
+</div>
+{% if dataset.dup_error %}<p class="dup-error">{{ dataset.dup_error }}</p>{% endif %}
+{% if dataset.dup_status == "reviewing" %}
+  <p class="dup-note">A check is queued or running — the numbers below are from the previous one. Refresh to update.</p>
+{% endif %}
+
+<div class="dup-ds">
+  <h2>Repeated inside {{ dataset.name }}</h2>
+  {% if summary.intra_extra %}
+    <div class="dup-stats">
+      <strong>{{ summary.intra_extra }}</strong> extra cop{{ summary.intra_extra|pluralize:"y,ies" }} of images already in the dataset.
+    </div>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="check_duplicate_images">
+      <input type="hidden" name="{{ action_checkbox_name }}" value="{{ dataset.pk }}">
+      <input type="submit" class="default" value="Review &amp; prune duplicates…">
+    </form>
+    <p class="dup-note">Lists every duplicate group; pruning keeps the first image of each group and backs up the rest before deleting.</p>
+  {% else %}
+    <p class="dup-note">No image appears twice inside this dataset.</p>
+  {% endif %}
+</div>
+
+<div class="dup-ds">
+  <h2>Shared with other datasets</h2>
+  {% if overlaps %}
+    <table class="dup-table">
+      <thead>
+        <tr><th>dataset</th><th>images of {{ dataset.name }} also there</th><th>exact / near matches</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for entry in overlaps %}
+        <tr>
+          <td>{{ entry.name }}</td>
+          <td><strong>{{ entry.images }}</strong></td>
+          <td>{{ entry.exact }} / {{ entry.near }}</td>
+          <td>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="check_overlapping_images">
+              <input type="hidden" name="origin" value="{{ dataset.pk }}">
+              <input type="hidden" name="{{ action_checkbox_name }}" value="{{ dataset.pk }}">
+              <input type="hidden" name="{{ action_checkbox_name }}" value="{{ entry.dataset.pk }}">
+              <input type="submit" value="Resolve…">
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if overlaps|length > 1 %}
+      <form method="post" style="margin-top:12px;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="check_overlapping_images">
+        <input type="hidden" name="origin" value="{{ dataset.pk }}">
+        {% for pk in all_ids %}
+          <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+        {% endfor %}
+        <input type="submit" class="default" value="Resolve against all {{ overlaps|length }} at once…">
+      </form>
+    {% endif %}
+    {% if not dataset.dup_keep %}
+      <form method="post" style="margin-top:12px;"
+            onsubmit="return confirm('Delete every image of {{ dataset.name|escapejs }} that also exists in another dataset? Copies in the other datasets are kept; deleted files are backed up first.');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="prune_shared">
+        <input type="submit" class="default" value="Prune everything shared with other datasets from {{ dataset.name }}">
+      </form>
+      <p class="dup-note">
+        Deletes this dataset's copy of every picture found in any other dataset and keeps
+        the other copies. It re-hashes everything when it runs, so it acts on what is on disk then.
+      </p>
+    {% endif %}
+    <p class="dup-note">
+      Resolving shows one card per picture with every copy of it; pick which copy survives
+      and the rest are backed up and deleted. Both sides are re-checked when the prune finishes.
+    </p>
+  {% else %}
+    <p class="dup-note">No image of this dataset was found in any other dataset{% if kept_overlaps %} that isn't kept as is{% endif %}.</p>
+  {% endif %}
+  {% if kept_overlaps %}
+    <p class="dup-note">
+      Also in datasets kept as is (not counted, never pruned against):
+      {% for entry in kept_overlaps %}{{ entry.name }} ({{ entry.images }} image{{ entry.images|pluralize }}){% if not forloop.last %}, {% endif %}{% endfor %}.
+    </p>
+  {% endif %}
+</div>
+
+<div class="dup-ds">
+  <h2>Keep as is</h2>
+  {% if dataset.dup_keep %}
+    <p class="dup-note">{{ dataset.name }} is kept as is: its duplicates are still reported, but nothing is ever pruned from it — a resolve that picks one of its copies for deletion skips that copy.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="unkeep">
+      <input type="submit" value="Stop keeping as is">
+    </form>
+  {% else %}
+    <p class="dup-note">Leave the dataset exactly as it is: duplicates stay reported, but it is marked "kept as is" instead of "has duplicates" and no prune will delete anything from it.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="keep">
+      <input type="submit" value="Keep as is">
+    </form>
+  {% endif %}
+</div>
+
+<form method="post" style="margin-top:2em; display:inline;">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="recheck">
+  <input type="submit" value="Re-check now">
+</form>
+<a href="{{ changelist_url }}" class="button cancel-link">Back to datasets</a>
+</div>
+{% endblock %}

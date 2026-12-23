@@ -1,0 +1,385 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Benchmark Console | Chachkalica</title>
+<style>
+  :root {
+    --bg: #0a0f0c; --bg-panel: #0e1512; --bg-inset: #0b1210; --bg-head: #0c1613;
+    --line: #1b2b23; --line-strong: #23402f;
+    --ink: #dbe9e0; --ink-dim: #6f8c7c; --ink-faint: #48594e;
+    --accent: #45d992; --accent-soft: #2a8f63; --accent-wash: rgba(69, 217, 146, 0.09);
+    --warn: #e3b341; --warn-wash: rgba(227, 179, 65, 0.1);
+    --mono: ui-monospace, "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    background-image: radial-gradient(ellipse 900px 500px at 12% -10%, var(--accent-wash), transparent 60%);
+    color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.6;
+    margin: 0; padding: 0 24px 80px;
+  }
+  a { color: var(--accent); }
+  ::selection { background: var(--accent-soft); color: #04140c; }
+  .wrap { max-width: 1320px; margin: 0 auto; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(10, 15, 12, 0.92); backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line); margin: 0 -24px; padding: 16px 24px 14px;
+  }
+  header.top .inner { max-width: 1320px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 24px; }
+  .brand { font-family: var(--mono); font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 10px; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); flex: none; }
+  .brand .title { color: var(--ink); font-weight: 600; letter-spacing: 0.02em; }
+  .meta-row { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); display: flex; gap: 18px; flex-wrap: wrap; }
+  .meta-row b { color: var(--ink); font-weight: 500; }
+
+  .controls { display: flex; align-items: center; gap: 16px; }
+  .sizetabs { display: flex; gap: 6px; align-items: center; }
+  .sizetabs .lbl { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); }
+  .sizetabs a { font-family: var(--mono); font-size: 12px; padding: 3px 11px; border: 1px solid var(--line-strong); color: var(--ink-dim); text-decoration: none; }
+  .sizetabs a.active { color: #04140c; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .sizetabs a:hover:not(.active) { color: var(--ink); border-color: var(--accent-soft); }
+  .backlink { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); text-decoration: none; white-space: nowrap; }
+  .backlink:hover { color: var(--accent); }
+
+  main { padding-top: 30px; }
+  section { margin-bottom: 48px; }
+  h2.section-head { font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  h2.section-head::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line-strong), transparent); }
+  .section-sub { color: var(--ink-dim); font-size: 13.5px; margin: 0 0 22px; max-width: 68ch; }
+  p { max-width: 70ch; }
+  p.lead { font-size: 16px; color: var(--ink); }
+
+  .legend { display: grid; grid-template-columns: 200px 1fr; gap: 3px 20px; font-size: 13.5px; }
+  .legend dt { font-family: var(--mono); color: var(--ink); font-weight: 600; padding: 9px 0; border-top: 1px solid var(--line); }
+  .legend dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--line); color: var(--ink-dim); }
+  .legend dt:first-of-type, .legend dd:first-of-type { border-top: none; }
+
+  .arch-block { margin-bottom: 44px; }
+  .arch-title-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 3px; }
+  .arch-title { font-family: var(--mono); font-size: 17px; font-weight: 700; color: var(--ink); }
+  .arch-tag { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-dim); border: 1px solid var(--line-strong); padding: 2px 7px; }
+  .arch-note { color: var(--ink-dim); font-size: 13px; margin: 4px 0 14px; max-width: 80ch; }
+
+  .variant-params { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.02em; text-transform: none; color: var(--ink-faint); font-weight: 500; margin-top: 2px; }
+
+  .table-scroll { overflow-x: auto; border: 1px solid var(--line); }
+  table.bench { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+  table.bench th, table.bench td { padding: 7px 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  table.bench th.rowlabel, table.bench td.rowlabel { text-align: left; position: sticky; left: 0; background: var(--bg-head); color: var(--ink); font-weight: 600; z-index: 2; box-shadow: 1px 0 0 var(--line); }
+  table.bench thead tr.variant-row th { background: var(--bg-head); color: var(--accent); font-size: 11.5px; letter-spacing: 0.05em; text-transform: uppercase; border-bottom: 1px solid var(--line); padding-top: 10px; }
+  table.bench thead tr.variant-row th:not(.rowlabel) { border-left: 1px solid var(--line-strong); }
+  table.bench thead tr.fmt-row th { background: var(--bg-inset); color: var(--ink-dim); font-weight: 500; font-size: 11px; border-bottom: 1px solid var(--line-strong); }
+  table.bench tbody th.rowlabel { background: var(--bg-panel); font-size: 12px; font-weight: 500; color: var(--ink-dim); }
+  table.bench td.fmt-boundary, table.bench th.fmt-boundary { border-left: 1px solid var(--line); }
+  table.bench tbody tr:nth-child(odd) td:not(.rowlabel), table.bench tbody tr:nth-child(odd) th.rowlabel { background: rgba(255,255,255,0.012); }
+  table.bench tbody tr:hover td:not(.rowlabel) { background: var(--accent-wash); }
+
+  .pill { display: inline-block; padding: 1.5px 7px; font-size: 11px; border: 1px solid transparent; }
+  .pill.ok { color: var(--accent); border-color: var(--accent-soft); }
+  .pill.err { color: #e3695f; border-color: #7a2f2a; }
+  .pill.skip { color: var(--ink-dim); border-color: var(--line-strong); }
+  .pill.fp16 { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-wash); }
+  .pill.fp32 { color: var(--warn); border-color: #6b551f; background: var(--warn-wash); }
+  .pill--flagged { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+  .dash { color: var(--ink-faint); }
+  .cliff { color: var(--warn); }
+
+  ul.limits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  ul.limits li { position: relative; padding-left: 20px; font-size: 13.5px; color: var(--ink-dim); max-width: 76ch; }
+  ul.limits li::before { content: "\25B8"; position: absolute; left: 0; color: var(--accent-soft); }
+  ul.limits li b { color: var(--ink); font-weight: 600; }
+  code { font-family: var(--mono); background: var(--bg-inset); border: 1px solid var(--line); padding: 1px 6px; font-size: 0.92em; color: var(--ink); }
+  footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 18px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-faint); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <div class="brand"><span class="dot"></span><span>bench&#8203;/inferlica</span><span class="title">Benchmark Console</span></div>
+    <div class="meta-row">
+      <span>device <b>{{ bench.device|default:"cuda:0 · GPU" }}</b></span>
+      <span>image size <b>{{ bench.label|default:bench.image_size }}</b></span>
+      {% if bench.rfdetr_note %}<span>rfdetr <b>{{ bench.rfdetr_note }}</b></span>{% endif %}
+      <span>util <b>CUPTI</b></span>
+    </div>
+    <div class="controls">
+      <div class="sizetabs">
+        <span class="lbl">size</span>
+        {% for s in sizes %}<a href="?size={{ s.image_size }}"{% if s.current %} class="active"{% endif %}>{{ s.label }}</a>{% endfor %}
+      </div>
+      <a class="backlink" href="{% url 'admin:index' %}">&larr; Admin</a>
+    </div>
+  </div>
+</header>
+
+{{ bench_data|json_script:"bench-data" }}
+
+<div class="wrap">
+<main>
+
+  <section>
+    <h2 class="section-head">Overview</h2>
+    <p class="lead">Seven detection architectures &times; every registered variant &times; three export formats
+      (<code>.pt</code>, <code>.onnx</code>, <code>.engine</code>), timed on synthetic random-init inputs in the
+      trainer container &mdash; a compute-cost and precision-behavior instrument, not an accuracy measurement.</p>
+    <p>Measured on an otherwise-idle GPU so throughput is uncontended &mdash; except ecdet, swept later on a shared
+      one (see its note). Each format runs on GPU and attempts fp16 where safe, falling back to fp32 honestly wherever
+      a format's own fp16 path isn't available &mdash; or wherever fp16 wouldn't ship at all (hover a
+      <span class="pill fp32 pill--flagged">FP32</span> badge for why). <b>GPU utilization is an exact, per-process
+      CUPTI reading for all three formats</b> &mdash; a single value (mean == peak), not a whole-device NVML sample.
+      Use the <b>size</b> switcher above to compare image sizes.</p>
+  </section>
+
+  <section>
+    <h2 class="section-head">Reading the tables</h2>
+    <p class="section-sub">One row per metric, three columns per variant (PT / ONNX / ENGINE), so a variant's cost
+      across export formats reads left to right.</p>
+    <dl class="legend">
+      <dt>Params</dt>
+      <dd>Parameter count under each variant's name, from its freshly-built PT adapter (<code>sum(p.numel() for p in
+        model.parameters())</code>) &mdash; one number per variant, not per format, since <code>.onnx</code>/<code>.engine</code>
+        export from the same PT model. Recomputed per image size rather than assumed constant, since a handful of
+        variants (ecdet, rfdetr, yolox) rebuild at the page's own canvas. <b>rtdetr and rfdetr's <code>base</code></b>
+        are missing this container's params: both build by downloading a config/backbone from Hugging Face, which
+        this environment currently can't reach (persistent TLS error) &mdash; not a re-timed measurement gap, just an
+        unfetched number.</dd>
+      <dt>Precision</dt>
+      <dd>What actually ran &mdash; and only what could actually ship. An fp16 request falls back to fp32 per cell:
+        ENGINE if TensorRT won't compile fp16 at that profile; PT if the adapter is <code>supports_amp=False</code>;
+        ONNX if its fp16-cast graph won't load. It is also floored to fp32 when an arch is on the fp16 safety floor
+        (<code>UNTRUSTED_FP16</code> &mdash; ecdet and dfine), since an auto-precision export of it ships fp32 &mdash;
+        for ecdet in every format, and for dfine only in PT/ONNX: dfine's <em>engine</em> has a second, trustworthy
+        fp16 route (NVIDIA ModelOpt AutoCast, which keeps the fp16-fragile nodes in fp32), so that is what an
+        auto-precision export builds and what this page times. A dotted-underline
+        <span class="pill fp32 pill--flagged">FP32</span> badge &mdash; and an fp16 one on dfine's engine &mdash; has
+        the reason on hover.</dd>
+      <dt>Latency / Throughput</dt>
+      <dd>Per-image time (<code>1000/fps</code>) and images/sec over a timed <code>predict()</code> loop grown to
+        &ge;2&nbsp;s, <code>cuda.synchronize()</code>-bracketed, with 5 untimed warmup calls first.</dd>
+      <dt>GPU &Delta;mem</dt>
+      <dd>PT: exact <code>max_memory_allocated()</code>. ENGINE/ONNX: load-time before/after per-pid delta after a
+        priming pass. ONNX's figure is arena reservation, not working set &mdash; compare it only to other ONNX cells.</dd>
+      <dt>GPU util</dt>
+      <dd>Exact, per-process, via CUPTI (<code>torch.profiler</code>, separate pass) &mdash; real kernel-busy % of wall
+        clock, captured for onnxruntime and TensorRT kernels too. One true reading, so a single value is shown. The
+        source is recorded per cell (<code>gpu_util_method</code>); runtime-native profilers and NVML remain as
+        fallbacks.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2 class="section-head">Benchmark data</h2>
+    <div id="tables"></div>
+  </section>
+
+  <section>
+    <h2 class="section-head">Known limitations &amp; explained anomalies</h2>
+    <p class="section-sub">Odd-looking numbers in the tables above that are real and understood &mdash; none require a
+      re-run. Grouped by cause.</p>
+    <ul class="limits">
+      <li><b>DETR exported formats crater at large token grids.</b> Both rfdetr and rtdetr (set-prediction decoders)
+        lose most of their ONNX/ENGINE throughput at high resolution while PT stays fine &mdash; the attention/decoder
+        ops export to launch-bound kernels that leave the GPU ~10&ndash;25% busy. At 960 rtdetr's <em>engine</em> even
+        drops below its own PT (e.g. r50vd ~50 vs ~79&nbsp;fps). PT eager fuses these, so PT is the fast path for a
+        DETR at large input sizes.</li>
+      <li><b>rfdetr <code>base</code> is the worst case, at every size.</b> base is the only variant with
+        <code>num_windows=4</code>/<code>patch_size=14</code> windowed attention (the rest are
+        <code>num_windows=2</code>/<code>patch_16</code>); its 16-way window partition exports to a swarm of tiny
+        kernels, so its ONNX/ENGINE degrade steadily (engine &asymp; 212 &rarr; 62 &rarr; 18&nbsp;fps at 320/640/960,
+        util down to 10%) while PT holds ~85&ndash;116&nbsp;fps. Prefer PT for base, or avoid base.</li>
+      <li><b>rfdetr <code>large</code> craters only at 704 (the 640 tab), not at 320/960.</b> large is architecturally
+        identical to <code>medium</code>; its slow 640-tab engine (~57&nbsp;fps) is a resolution-specific TensorRT
+        tactic cliff at the 44-patch grid (704&nbsp;=&nbsp;44&times;16, an awkward tile factor), not a size trend
+        &mdash; it is ~536&nbsp;fps at 320 and recovers to ~121 at 960. So the slowdown is base's windowing
+        <em>plus</em> specific bad resolutions, not simply "&gt;640".</li>
+      <li><b>PT throughput is overhead-bound at small sizes and doesn't track the page's image size for
+        fasterrcnn/retinanet/rtdetr.</b> Those three resize every input to a fixed internal size in their PT path, so
+        their PT fps is ~flat across the 320/640/960 tabs (only ONNX/ENGINE, exported at the page size, actually
+        scale). And at 320 the small/fast models finish faster than the host can feed them (yolox-nano PT ~14% util),
+        so PT there reflects Python/launch overhead, not compute. Compare PT-to-PT across archs, not PT-to-engine
+        within one size.</li>
+      <li><b>ONNX (fp32) often out-runs PT (fp16) on the small/fast nets</b> (yolox, mobilenet_v3_large_320, the DETRs
+        at 320). That is the same overhead effect plus onnxruntime's graph fusion &mdash; not a precision advantage;
+        the PT number carries eager dispatch overhead.</li>
+      <li><b>fp16 &rarr; fp32 fallbacks, by design (hover an amber <span class="pill fp32 pill--flagged">FP32</span>
+        badge):</b> fasterrcnn/retinanet/yolox ONNX (the shared fp16-cast graph is accepted by TensorRT but rejected
+        by onnxruntime's session loader &rarr; fp32-on-GPU), and rtdetr PT (its adapter sets
+        <code>supports_amp=False</code> for a documented decoder/GIoU fp16 overflow).</li>
+      <li><b>dfine is timed at fp16 in ENGINE but fp32 in PT/ONNX</b> &mdash; the only arch on this page whose
+        formats disagree, and the disagreement is what ships. Its blanket-cast fp16 fails the parity gate badly
+        (mAP50 0.72 medium / 0.25 large against PyTorch), so <code>onnx_export</code> refuses to write an fp16
+        sidecar and PT is floored with it; its <em>engine</em> goes through ModelOpt AutoCast instead, which keeps
+        the <code>inverse_sigmoid</code> Div/Log, the deformable-attention index math and the wrapper&rsquo;s
+        flattened top-k in fp32 and scores <b>0.996 / 0.983</b> mAP50 against PyTorch &mdash; better than dfine&rsquo;s
+        own fp32 TensorRT engine, which is itself lossy on this architecture (155 of torch&rsquo;s 199 confident
+        detections). Read the ENGINE column as the deployable number and the ONNX column as fp32; the ratio between
+        them is not a pure runtime comparison. Requires <code>nvidia-modelopt</code> on the machine that compiles
+        the engine &mdash; without it an auto-precision build floors dfine to fp32.</li>
+      <li><b>ecdet is timed at fp32 in every format, unlike the five archs above.</b> Its fp16 engine builds and runs
+        fine, but it fails the trained-checkpoint parity gate (<code>trained_fp16_gate.py</code> on the upstream COCO
+        ECDet-S: confident detections drop or shift past the 0.05 L1 gate, and <code>fp16_cast</code> reports an
+        out-of-fp16-range constant in the graph), so ecdet sits in <code>UNTRUSTED_FP16</code> and an auto-precision
+        export ships <em>fp32</em>. The sweep now honours that floor, so these rows are what you can actually deploy
+        &mdash; but they are one precision step behind the rest of the page, so any ecdet-vs-other-arch comparison is
+        fp32-vs-fp16. Measured against the fp16 rows this replaced: ENGINE pays the most (&minus;15&thinsp;% at 320,
+        &minus;50&thinsp;% at 640, &minus;75&thinsp;% at 960 &mdash; fp16's advantage grows with the token grid), PT
+        pays ~&minus;25&thinsp;% at 640/960 and nothing at 320 (overhead-bound there), and <b>ONNX is
+        <em>faster</em></b> at fp32 (+30 to +106&thinsp;%) &mdash; onnxruntime runs the fp16-cast graph worse than the
+        plain fp32 one, the same converter weakness that already forces fasterrcnn/retinanet/yolox ONNX to fp32 above.
+        ecdet's fp16 speed is still measurable (<code>--allow-untrusted-fp16</code>) if the question is "what would
+        fp16 save once the overflow is fixed".</li>
+      <li><b>ONNX &Delta;mem is arena reservation, not working set</b> &mdash; onnxruntime grabs a pool on first Run()
+        and reuses it, so ONNX reads high and flat (~526&nbsp;MB floor at &le;640, up to 2&ndash;4&nbsp;GB for the
+        DETRs at 960 as feature maps grow). Compare ONNX-to-ONNX only.</li>
+      <li><b>ENGINE &Delta;mem is coarse for the smallest models</b> &mdash; per-pid NVML memory is attributed in
+        blocks, so e.g. rfdetr's shared ViT-S encoder makes several variants read the same ~90&nbsp;MB at 640. Where
+        footprints genuinely diverge (yolox, rtdetr, fasterrcnn backbones) they scale as expected.</li>
+      <li><b>Variant order is not speed order within an arch</b> &mdash; lighter backbones win, so listing order can
+        look "inverted" (fasterrcnn mobilenet &gt; resnet; yolox nano &asymp; tiny). Expected.</li>
+      <li><b>Random-init weights throughout</b> &mdash; no checkpoint, no real images. Says nothing about accuracy.</li>
+    </ul>
+  </section>
+
+</main>
+</div>
+
+<footer>
+  <span>inferlica/benchmark &middot; friendy_chachkalica/ml/trt_export</span>
+  <span>trainer container &middot; util via CUPTI{% if bench.generated %} &middot; {{ bench.generated }}{% endif %}</span>
+</footer>
+
+{% verbatim %}
+<script>
+const DATA = JSON.parse(document.getElementById('bench-data').textContent);
+
+const ROWS = [
+  { label: 'Status', fmt: c => statusPill(c) },
+  { label: 'Precision', fmt: c => precisionPill(c) },
+  { label: 'Latency', fmt: c => c.fps ? (1000 / c.fps).toFixed(2) + ' ms' : dash() },
+  { label: 'Throughput', fmt: c => c.fps != null ? c.fps.toFixed(1) + ' fps' : dash() },
+  { label: 'GPU Δmem', fmt: c => formatMem(c.mem) },
+  { label: 'GPU util', fmt: c => formatUtil(c) },
+];
+
+const FORMATS = ['pt', 'onnx', 'engine'];
+const FORMAT_LABEL = { pt: 'PT', onnx: 'ONNX', engine: 'ENGINE' };
+
+function esc(s) { return String(s).replace(/"/g, '&quot;'); }
+function dash() { return '<span class="dash">&ndash;</span>'; }
+
+function statusPill(c) {
+  const cls = c.status === 'ok' ? 'ok' : c.status === 'error' ? 'err' : c.status === 'skipped' ? 'skip' : null;
+  if (!cls) return dash();
+  const title = c.reason ? ` title="${esc(c.reason)}"` : '';
+  return `<span class="pill ${cls}"${title}>${c.status === 'skipped' ? 'skip' : c.status}</span>`;
+}
+
+function precisionPill(c) {
+  const p = c.precision;
+  if (p !== 'fp16' && p !== 'fp32') return dash();
+  const title = c.reason ? ` title="${esc(c.reason)}"` : '';
+  const flagged = c.reason ? ' pill--flagged' : '';
+  return `<span class="pill ${p}${flagged}"${title}>${p.toUpperCase()}</span>`;
+}
+
+function formatMem(mb) {
+  if (mb == null) return dash();
+  if (mb >= 1000) return (mb / 1024).toFixed(2) + ' GB';
+  return Math.round(mb) + ' MB';
+}
+
+function formatParams(n) {
+  if (n == null) return '';
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M params';
+  if (n >= 1e3) return (n / 1e3).toFixed(0) + 'K params';
+  return n + ' params';
+}
+
+function formatUtil(c) {
+  if (c.util_mean == null) return dash();
+  const m = Math.round(c.util_mean), p = Math.round(c.util_peak);
+  const low = m < 20 ? 'cliff' : '';
+  return m === p ? `<span class="${low}">${m}%</span>` : `${m}% / ${p}%`;
+}
+
+const ARCH_META = {
+  fasterrcnn: { title: 'Faster R-CNN', tag: 'two-stage', note: 'ENGINE builds fp16 clean via the EfficientNMS re-export; memory scales with backbone (resnet50 > mobilenet_v3). PT: fp16 via autocast. ONNX runs on GPU but its fp16-cast graph won’t load in onnxruntime, so it falls back to fp32-on-GPU.' },
+  retinanet: { title: 'RetinaNet', tag: 'single-stage', note: 'ENGINE left on the dynamic default profile (256–896²), so both variants stay fp32 there and need far more workspace memory than a fixed profile — see limitations. PT: fp16 via autocast. ONNX: same fp16-cast-won’t-load issue as fasterrcnn/yolox.' },
+  rfdetr: { title: 'RF-DETR', tag: 'DETR · nms-free', note: 'fp16 clean on all three formats. Its exported (ONNX/ENGINE) throughput falls off a cliff above ~640 while PT stays flat — resolution-driven, see limitations. ENGINE memory reads a flat ~90 MB where variants share the ViT-S encoder.' },
+  rtdetr: { title: 'RT-DETR', tag: 'DETR · nms-free', note: 'ENGINE: static profile takes all four variants from fp32 to fp16, memory scales cleanly with backbone (r18vd → r101vd). ONNX: fp16 clean too. PT stays fp32 on purpose — its adapter documents a decoder/GIoU overflow under fp16 autocast.' },
+  yolox: { title: 'YOLOX', tag: 'single-stage', note: 'ENGINE: fp16 clean, memory scales monotonically with variant size (nano → x). PT: fp16 via autocast. ONNX: same fp16-cast-won’t-load issue as fasterrcnn/retinanet.' },
+  ecdet: { title: 'ECDet', tag: 'DETR · nms-free', note: 'Distilled compact-ViT backbone + RT-DETR-style encoder and D-FINE-style decoder; the highest COCO AP per parameter here (51.7/54.3/57.0/57.9 for s/m/l/x at 10–49M). ENGINE compiles straight from the standard ONNX like the other DETRs, batch-1. <strong>Timed at fp32, not fp16</strong>: ecdet is in UNTRUSTED_FP16 because its fp16 engine fails the trained-checkpoint parity gate, so an auto-precision build ships fp32 and the sweep measures fp32 to match — these rows are deployable, but a precision step behind the other archs here (see limitations). <strong>Measured on a shared GPU</strong>, unlike the other five archs above: a live camera-inference/incident-inference workload held ~13.7 GB VRAM and ~9–14% util throughout, so treat ecdet\'s absolute fps as real-world "shared GPU" numbers rather than an idle-machine peak — CUPTI util is still exact per-process regardless.' },
+  dfine: { title: 'D-FINE', tag: 'DETR \u00b7 nms-free', note: 'HGNetV2 backbone + RT-DETR-style encoder with D-FINE\u2019s fine-grained distribution refinement decoder (42.8/48.5/52.3/54.0/55.8 COCO AP for nano/small/medium/large/xlarge at 4\u201362M). Built from the real <code>ustc-community</code> COCO weights in this box\u2019s offline HF cache rather than random-init \u2014 free here, and it makes the params column exact. <strong>The ENGINE row is fp16, the PT/ONNX rows are fp32, and that split is deliberate</strong>: dfine sits in UNTRUSTED_FP16 because its blanket-cast fp16 destroys the model, but its engine has a second route \u2014 NVIDIA ModelOpt AutoCast, which keeps the inverse_sigmoid and top-k index nodes in fp32 \u2014 that reproduces PyTorch (mAP50 0.996 medium / 0.983 large over 24 real images) at ~2\u00d7 the fp32 speed, so that is what an auto-precision export ships and what is timed here. The ONNX fp16 sidecar is that same blanket cast and the exporter refuses to write it, so ONNX is timed fp32 \u2014 a dfine ONNX-vs-ENGINE gap on this page is part precision, not just runtime. <strong>Measured on a lightly shared GPU</strong> (a live camera-inference workload holding ~1.3\u2009GB and ~7\u2009% util throughout, steady rather than bursty) \u2014 far quieter than ecdet\u2019s contended run but not an idle machine; CUPTI util is per-process and exact regardless.' },
+};
+
+function renderArch(archKey) {
+  const arch = DATA[archKey];
+  if (!arch) return null;
+  const meta = ARCH_META[archKey] || { title: archKey, tag: '', note: '' };
+  const block = document.createElement('div');
+  block.className = 'arch-block';
+  block.innerHTML = `
+    <div class="arch-title-row">
+      <span class="arch-title">${meta.title}</span>
+      ${meta.tag ? `<span class="arch-tag">${meta.tag}</span>` : ''}
+    </div>
+    <p class="arch-note">${meta.note} NMS: ${arch.nms}.</p>`;
+
+  const scroll = document.createElement('div');
+  scroll.className = 'table-scroll';
+  const table = document.createElement('table');
+  table.className = 'bench';
+
+  const variantRow = document.createElement('tr');
+  variantRow.className = 'variant-row';
+  variantRow.innerHTML = '<th class="rowlabel"></th>' + arch.variants.map(v => {
+    const params = (arch.params || {})[v];
+    const sub = params != null ? `<span class="variant-params">${formatParams(params)}</span>` : '';
+    return `<th colspan="3">${v}${sub}</th>`;
+  }).join('');
+
+  const fmtRow = document.createElement('tr');
+  fmtRow.className = 'fmt-row';
+  fmtRow.innerHTML = '<th class="rowlabel">metric</th>' + arch.variants.map(() =>
+    FORMATS.map((f, i) => `<th${i === 0 ? ' class="fmt-boundary"' : ''}>${FORMAT_LABEL[f]}</th>`).join('')
+  ).join('');
+
+  const thead = document.createElement('thead');
+  thead.appendChild(variantRow);
+  thead.appendChild(fmtRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  ROWS.forEach(row => {
+    const tr = document.createElement('tr');
+    let html = `<th class="rowlabel">${row.label}</th>`;
+    arch.variants.forEach(v => {
+      FORMATS.forEach((f, i) => {
+        const cell = arch.cells[`${v}__${f}`];
+        html += `<td${i === 0 ? ' class="fmt-boundary"' : ''}>${cell ? row.fmt(cell) : dash()}</td>`;
+      });
+    });
+    tr.innerHTML = html;
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  scroll.appendChild(table);
+  block.appendChild(scroll);
+  return block;
+}
+
+const container = document.getElementById('tables');
+['fasterrcnn', 'retinanet', 'rfdetr', 'rtdetr', 'yolox', 'ecdet', 'dfine'].forEach(a => {
+  const el = renderArch(a);
+  if (el) container.appendChild(el);
+});
+</script>
+{% endverbatim %}
+</body>
+</html>

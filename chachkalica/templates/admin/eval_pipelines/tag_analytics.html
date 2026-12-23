@@ -1,0 +1,1719 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_charts.css' %}">
+<style>
+  .tga { max-width: 1180px; }
+  /* ---- Page map + explainer ---- */
+  .tga .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; font-size: 12px; }
+  .tga .toc a { border: 1px solid var(--tgc-card-border); border-radius: 14px; padding: 3px 10px;
+                color: var(--body-fg); text-decoration: none; background: var(--tgc-soft-bg); }
+  .tga .toc a:hover { border-color: var(--link-fg); }
+  .tga .explain { border: 1px solid var(--tgc-card-border); border-radius: 8px;
+                  background: var(--tgc-card-bg); padding: 4px 18px 14px; margin: 14px 0; }
+  .tga .explain > summary { font-size: 15px; font-weight: 600; padding: 10px 0; color: var(--body-fg); }
+  .tga .explain p, .tga .explain li { font-size: 13px; line-height: 1.55; color: var(--body-fg); }
+  .tga .explain .note { color: var(--body-quiet-color); }
+  .tga .explain h3, .tga .people h3 { color: var(--body-fg); }
+  .tga .flow { display: grid; grid-template-columns: 1.15fr 24px 0.9fr 24px 1.15fr; gap: 0;
+               align-items: stretch; margin: 12px 0 16px; }
+  .tga .flow .col { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .tga .flow .arrow { display: flex; align-items: center; justify-content: center;
+                      color: var(--body-quiet-color); font-size: 18px; }
+  .tga .flow .node { border: 1px solid var(--tgc-card-border); border-radius: 6px; padding: 8px 10px;
+                     background: var(--tgc-soft-bg); font-size: 12px; line-height: 1.4;
+                     color: var(--body-fg); }
+  .tga .flow .node b { display: block; font-size: 12.5px; margin-bottom: 1px; }
+  .tga .flow .node code { font-size: 11px; }
+  .tga .flow .node .q { color: var(--body-quiet-color); }
+  .tga .flow .node.req { border-left: 3px solid var(--tgc-series-1); }
+  .tga .flow .node.pop { border-left: 3px solid var(--tgc-series-3); }
+  .tga .flow .node.join { text-align: center; }
+  @media (max-width: 900px) {
+    .tga .flow { grid-template-columns: 1fr; }
+    .tga .flow .arrow { transform: rotate(90deg); height: 22px; }
+  }
+  .tga table.catalogue td, .tga table.catalogue th { text-align: left; font-size: 12px;
+                                                     vertical-align: top; }
+  .tga .avail { font-size: 11px; font-weight: 600; }
+  .tga .avail.yes { color: var(--tgc-series-3); }
+  .tga .avail.no { color: var(--body-quiet-color); }
+  .tga h2 { margin-top: 1.6em; border-bottom: 1px solid #ccc; padding-bottom: .3em; }
+  .tga h3 { margin: 1.4em 0 .2em; font-size: 15px; }
+  .tga .note { color: #777; font-size: 12px; margin: .3em 0; }
+  .tga .note code { font-size: 11px; }
+  .tga table { border-collapse: collapse; margin: 10px 0 4px; }
+  .tga th, .tga td { padding: 6px 13px; border-bottom: 1px solid #e0e0e0; text-align: right;
+                     font-variant-numeric: tabular-nums; }
+  .tga th.rowlabel, .tga td.rowlabel { text-align: left; font-weight: 600; }
+  .tga thead th { text-align: right; vertical-align: bottom; font-size: 12px; }
+  .tga thead th.rowlabel { text-align: left; }
+  .tga td.na { color: #bbb; }
+  .tga .qualifier { display: inline-block; font-size: 10px; font-weight: 400; color: #777;
+                    border: 1px solid #d5d5d5; border-radius: 3px; padding: 0 5px;
+                    margin-left: 6px; vertical-align: middle; white-space: nowrap; }
+  .tga .scope { display: inline-block; font-size: 11px; font-weight: 400; color: #fff;
+                background: #6b7b8c; border-radius: 3px; padding: 1px 6px; margin-left: 8px;
+                vertical-align: middle; }
+  .tga .scope.box { background: #8c6b7b; }
+  .tga .scope.person { background: #5f6b3a; }
+  /* The per-person section is boxed so a precision read out of it is never
+     mistaken for one from the box tables above: different denominator,
+     different question. Set apart by an accent edge and the admin's own
+     surfaces rather than a forced dark palette, so the chart cards inside it
+     follow the reader's theme like every other card on the page. */
+  .tga .people { border: 1px solid var(--tgc-card-border); border-left: 4px solid var(--tgc-series-3);
+                 border-radius: 8px; background: var(--tgc-soft-bg); padding: 2px 18px 14px;
+                 margin: 14px 0; color: var(--body-fg); }
+  .tga .people h3 { margin-top: 1.1em; }
+  .tga .people .result { background: var(--tgc-card-bg); border-color: var(--tgc-card-border);
+                         color: var(--body-fg); border-radius: 6px; }
+  .tga .people th, .tga .people td { color: var(--body-fg); border-bottom-color: var(--tgc-card-border); }
+  .tga .people .tile .k { color: var(--body-quiet-color); }
+  .tga .people .tile .v { color: var(--body-fg); }
+  .tga .people .note, .tga .people .cuts, .tga .people details summary { color: var(--body-quiet-color); }
+  .tga .people td.na, .tga .people tr.empty td { color: var(--body-quiet-color); }
+  /* Confusion tints translucent, so the cell text keeps the theme's ink. */
+  .tga .confusion td { min-width: 90px; font-weight: 600; }
+  .tga .confusion td.hit { background: rgba(27, 175, 122, 0.22); }
+  .tga .confusion td.reject { background: rgba(27, 175, 122, 0.08); }
+  .tga .confusion td.miss, .tga .confusion td.alarm { background: rgba(227, 73, 72, 0.2); }
+  /* Shaded worst-to-best down each column, within one tag -- see
+     tag_analytics.all_tags_table on why the scale never spans two tags. */
+  .tga td.shaded { background: rgba(198, 40, 40, calc((1 - var(--s)) * 0.55)); color: #222; }
+  .tga tr.tagrow th { background: #f2f2f2; text-align: left; font-size: 12px;
+                      padding-top: 9px; }
+  .tga tr.overall td, .tga tr.overall th { color: #777; font-style: italic; }
+  /* Computed tags are badged so a measured slice is never mistaken for one a
+     person answered, and vice versa. */
+  .tga .scope.auto { background: #4a6a8c; }
+  .tga .state { display: inline-block; font-size: 11px; border-radius: 3px;
+                padding: 1px 6px; color: #fff; background: #147837; }
+  .tga .state.partial { background: #b8860b; }
+  .tga .state.missing { background: #8a8a8a; }
+  .tga .cuts { color: #777; font-size: 12px; margin: .2em 0 .4em; }
+  .tga .cuts code { font-size: 11px; }
+  .tga tr.empty td { color: #bbb; }
+  /* Deltas carry an explicit palette so they stay legible under the admin's dark
+     theme, same reason the confusion matrix on the compare page does. */
+  .tga .delta { font-weight: 700; }
+  .tga .delta.down { color: #c62828; }
+  .tga .delta.up { color: #147837; }
+  .tga .banner { border-left: 4px solid #b8860b; background: #fff8e1; color: #4a3a00;
+                 padding: 10px 14px; margin: 14px 0; font-size: 13px; }
+  .tga .banner[hidden] { display: none; }
+  .tga .banner.bad { border-left-color: #c62828; background: #fdecea; color: #7a1c1c; }
+  .tga .banner.ok { border-left-color: #147837; background: #e8f6ec; color: #12572a; }
+  .tga .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+                   margin: 10px 0; font-size: 13px; }
+  .tga .controls label { display: block; font-size: 11px; color: #777; margin-bottom: 2px; }
+  .tga .clause { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .tga .clause .and { color: #888; font-size: 11px; width: 30px; }
+  .tga .result { border: 1px solid #ddd; padding: 12px 16px; margin: 10px 0; background: #fff;
+                 color: #222; }
+  .tga .tiles { display: flex; flex-wrap: wrap; gap: 22px; margin: 4px 0 10px; }
+  .tga .tile .k { font-size: 11px; color: #777; text-transform: uppercase; letter-spacing: .04em; }
+  .tga .tile .v { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums;
+                  color: #222; }
+  .tga table.grid { background: #fff; }
+  .tga table.grid th, .tga table.grid td { border: 1px solid #dcdcdc; color: #222;
+                                           background-color: #fff; }
+  .tga table.grid th.rowlabel { background: #f2f2f2; }
+  .tga table.grid td.cell { color: #fff !important; font-weight: 700;
+                            background: rgba(20, 120, 55, calc(var(--i) * 0.9)); }
+  .tga table.grid td.cell .pop { display: block; font-size: 10px; font-weight: 400;
+                                 opacity: .85; }
+  .tga table.grid td.empty { color: #bbb; }
+  .tga details { margin: 6px 0 14px; }
+  .tga details summary { cursor: pointer; font-size: 12px; color: #777; }
+
+  /* ---- Scorecard: every tag value in one table, shaded per column ---- */
+  .tga .sweep { display: flex; gap: 12px; align-items: center; margin: 10px 0 4px;
+                font-size: 13px; flex-wrap: wrap; }
+  .tga .sweep input[type=range] { width: 320px; max-width: 55vw; }
+  .tga .sweep .at { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 4.2em; }
+  .tga .sweep .eval-point { font-size: 11px; color: #777; }
+  .tga table.card { background: #fff; width: 100%; }
+  .tga table.card th, .tga table.card td { border: 1px solid #dcdcdc; color: #222;
+                                           background-color: #fff; }
+  /* The tag's own band: a labelled rule, so values group visually without the
+     reader having to carry the tag name down the column. */
+  .tga table.card tr.band th { background: #eef1f4; text-align: left; font-size: 12px;
+                               letter-spacing: .03em; }
+  .tga table.card tr.band th .unit { font-weight: 400; color: #777; margin-left: 8px; }
+  .tgc-desc { color: #777; font-size: 11px; margin-top: 2px; }
+  .tga table.card td.rowlabel { background: #fafafa; }
+  /* Same green ramp as the cross-tab grid, so one shading language on the page.
+     Unshaded (--i unset) cells keep the plain background: a column that does
+     not vary is not a column with a worst cell. */
+  .tga table.card td.shade { color: #fff !important; font-weight: 700;
+                             background: rgba(20, 120, 55, calc(var(--i) * 0.9)); }
+  .tga table.card td.na { color: #bbb; background: #fff; }
+  /* mAP does not move with the slider (it integrates the whole curve), so its
+     columns are marked once in the header rather than explained per cell. */
+  .tga table.card th.fixed { color: #8a8a8a; }
+  .tga table.card th.fixed::after { content: " \00b7 fixed"; font-size: 10px; font-weight: 400; }
+  .tga .sweep-busy { opacity: .45; transition: opacity .12s; }
+
+  /* ---- Test sets: the evals one request queued on several datasets ---- */
+  .tga table.sets tr.current td { background: #f4f7fb; }
+  .tga table.sets tr.summary td { border-top: 2px solid #ccc; font-weight: 600; }
+  .tga table.sets td.best { color: #147837; font-weight: 700; }
+  .tga table.sets td.worst { color: #c62828; font-weight: 700; }
+  .tga table.sets .evalref { color: #999; font-size: 11px; font-weight: 400; margin-left: 6px; }
+  .tga .source-filter .evalref { color: #999; font-size: 11px; margin-left: 2px; }
+  .tga table.sets td.sub { font-weight: 400; color: #777; }
+  .tga .drivers-cta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+                      margin: 12px 0 6px; padding: 10px 14px; border-radius: 8px;
+                      border: 1px solid var(--tgc-card-border); border-left: 4px solid var(--tgc-series-1);
+                      background: var(--tgc-soft-bg); font-size: 12px; color: var(--body-quiet-color); }
+  .tga .drivers-cta a.button { white-space: nowrap; font-weight: 600; padding: 7px 14px;
+                               color: var(--button-fg); background: var(--button-bg); text-decoration: none; }
+  .tga .drivers-cta a.button:hover { background: var(--button-hover-bg); }
+  .tga .drivers-cta span { flex: 1; min-width: 260px; }
+
+  /* ---- Match IoU: one control for the whole page, kept in reach ---- */
+  .tga .iou-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap;
+                  gap: 10px 14px; align-items: center; margin: 10px 0; padding: 8px 14px;
+                  border: 1px solid var(--tgc-card-border); border-left: 4px solid var(--tgc-series-2, #b36b00);
+                  border-radius: 8px; background: var(--tgc-card-bg, var(--body-bg)); font-size: 12px;
+                  box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+  .tga .iou-bar label { font-weight: 700; color: var(--body-fg); }
+  .tga .iou-bar input[type=range] { width: 280px; max-width: 50vw; }
+  .tga .iou-bar .at { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3em;
+                      font-size: 14px; color: var(--body-fg); }
+  .tga .iou-bar .hint { color: var(--body-quiet-color); flex: 1; min-width: 240px; }
+  .tga .iou-bar .whatif { color: #b36b00; font-weight: 600; }
+  .tga .iou-bar.loading { opacity: .6; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="tga">
+
+<p class="note">
+  <a href="javascript:history.back()">&larr; Back to evals</a> &nbsp;·&nbsp;
+  {{ subject_name }} &nbsp;·&nbsp; {% if is_video %}video test set{% else %}dataset{% endif %} <strong>{{ dataset }}</strong>
+</p>
+
+{% if source_choices or source %}
+<p class="note source-filter">
+  Source dataset:
+  {% if source %}<a href="?{{ unfiltered_query }}">all frames</a>{% else %}<strong>all frames</strong>{% endif %}
+  {% for choice in source_choices %} &nbsp;·&nbsp;
+    {% if choice.name == source %}<strong>{{ choice.name }}</strong>{% else %}<a href="?{{ unfiltered_query }}&amp;source={{ choice.name|urlencode }}">{{ choice.name }}</a>{% endif %}
+    <span class="evalref">{{ choice.frames }}</span>
+  {% endfor %}
+  {% if source %}<br>Everything below is scored on the frames that came from <strong>{{ source }}</strong> only.{% endif %}
+</p>
+{% endif %}
+
+{% if hidden_tags %}
+<p class="note source-filter">
+  Hidden tags:
+  {% for spec in catalogue %}{% if not spec.shown %}<strong>{{ spec.label }}</strong>{% if not forloop.last %} &nbsp;·&nbsp; {% endif %}{% endif %}{% endfor %}
+  &mdash; left out of every chart, table and slice below.
+  <a href="#tga-builtin" class="tga-open-builtin">change</a> &nbsp;·&nbsp;
+  <a href="?{{ unhidden_query }}">show all</a>
+</p>
+{% endif %}
+
+{% if report %}
+<div class="iou-bar" id="tga-iou-bar"
+     data-base="?{{ iou_free_query }}" data-default="{{ report.default_iou }}">
+  <label for="tga-iou">match IoU</label>
+  <input type="range" id="tga-iou" min="0.05" max="0.95" step="0.05"
+         value="{{ report.match_iou }}" list="tga-iou-ticks">
+  <datalist id="tga-iou-ticks"><option value="0.1"></option><option value="0.3"></option>
+    <option value="0.5"></option><option value="0.7"></option><option value="0.9"></option></datalist>
+  <span class="at" id="tga-iou-at">{{ report.match_iou|floatformat:2 }}</span>
+  {% if not report.at_default_iou %}
+    <button type="button" class="button" id="tga-iou-reset">Back to the eval's {{ report.default_iou|floatformat:2 }}</button>
+  {% endif %}
+  <span class="hint">
+    How much a prediction must overlap a labelled box to count as finding it. Every number,
+    chart and gallery below is re-scored at it{% if not report.at_default_iou %} &mdash;
+    <strong>not</strong> the eval's own {{ report.default_iou|floatformat:2 }}, so the
+    stored-metrics check is off{% endif %}.
+    {% if report.iou_what_if %}<span class="whatif">Below {{ report.iou_thresholds.0 }} the
+      trainer never matched: this is the same greedy match, read lower.</span>{% endif %}
+    mAP50-95 stays averaged over the eval's {{ report.iou_thresholds|length }} thresholds.
+  </span>
+</div>
+{% endif %}
+
+<div class="banner" id="tga-vlm-banner"{% if not reannotated %} hidden{% endif %}>
+  <strong>&#9873; <span class="n">{{ reannotated|length }}</span> image(s) of this eval were
+  re-annotated by a VLM</strong> after it was scored. Every number on this page still
+  reflects the annotator's original labels; re-run the eval to score the new ones. Buckets
+  holding such an image are flagged &#9873;.
+  <span class="list">{{ reannotated|join:", " }}</span>
+</div>
+
+{% if fatal %}
+  <div class="banner">{{ fatal }}</div>
+  {% if test_sets %}{% include "admin/eval_pipelines/_test_sets.html" %}{% endif %}
+{% else %}
+
+<div class="drivers-cta">
+  <a class="button" href="{{ drivers_url }}">What drives errors &rarr;</a>
+  <span>Every measure at once: trends with confidence bands, a regression that holds the
+  others fixed, a tree model, plain-language worst slices, and which measures are tangled.</span>
+</div>
+
+<nav class="toc">
+  <a href="#tga-how">How this works</a>
+  <a href="#tga-sources">Data sources</a>
+  <a href="#tga-whole">Whole dataset</a>
+  <a href="#tga-partial">Partial detections</a>
+  <a href="#tga-measured">Measured tags</a>
+  <a href="#tga-named">Named tags</a>
+  <a href="#tga-people">People</a>
+  <a href="#tga-card">All tags</a>
+  <a href="#tga-crosstab">Cross-tab</a>
+  <a href="#tga-custom">Custom slice</a>
+</nav>
+
+<details class="explain" id="tga-how">
+  <summary>How tag analytics works</summary>
+  <p>
+    An eval gives one number for a whole dataset. This page asks the same question of
+    <em>parts</em> of it &mdash; dark frames, small boxes, people lying down &mdash; without
+    running the model again. That works because the eval saved every prediction's match
+    outcome, and matching is done per image: dropping images from the set cannot change any
+    surviving prediction's verdict. So a slice is just a mask over rows already on disk, and
+    re-scoring it takes milliseconds.
+  </p>
+  <div class="flow" aria-label="data flow">
+    <div class="col">
+      <div class="node req"><b>Match table <span class="q">&middot; required</span></b>
+        <code>*_matches.json</code>, written by every eval: each prediction's score and best
+        IoU, each ground-truth box's class and size.</div>
+      <div class="node"><b>Annotator answers</b>
+        <code>annotation_tags.json</code>, synced from Label Studio: frame-wide and per-box
+        tags you define on the dataset.</div>
+      <div class="node"><b>Image measures</b>
+        <code>.measures/image_measures.json</code>: brightness and contrast per frame.
+        CPU only, once per dataset.</div>
+      <div class="node"><b>Box measures</b>
+        <code>auto_measures.json</code>: a person detector + posture engine per frame &mdash;
+        who is in it, their size and pose, and which person each box sits on. GPU, once per
+        label set.</div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="col">
+      <div class="node join"><b>Join</b>
+        by image filename, and for box tags by the box's line in its label file. Every box
+        join is checked against the class recorded beside it; a disagreement drops that
+        image's box tags instead of pinning them on the wrong box.</div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="col">
+      <div class="node pop"><b>Frames</b>
+        A frame tag selects whole images, so a slice is a small dataset in its own right:
+        mAP, precision, recall, F1.</div>
+      <div class="node pop"><b>Boxes</b>
+        A box tag selects ground-truth boxes. Predictions carry no tags, so a false positive
+        cannot be put in a box slice: recall, IoU and confidence only &mdash; no precision.</div>
+      <div class="node pop"><b>People</b>
+        Each person is a yes/no per class, asked of the labels and of the model, so a false
+        alarm has an owner: precision, recall, specificity, accuracy.</div>
+    </div>
+  </div>
+
+  <h3 id="tga-builtin">Built-in tags</h3>
+  <p class="note">
+    These exist on every eval, with nobody annotating anything; they need only the passes
+    named. Your own annotator tags (defined on the dataset, either <em>frame-wide</em> or
+    <em>per box</em>) appear alongside them. Untick <strong>show</strong> to leave a tag out of
+    every chart, table, slice and driver on this page (and the drivers page), then apply.
+  </p>
+  <table class="catalogue" id="tga-catalogue">
+    <thead><tr><th>tag</th><th>population</th><th>kind</th><th>from</th><th>what it is</th>
+               <th>here</th>
+               <th>show <button type="button" class="button" id="tga-hide-apply" hidden>Apply</button></th></tr></thead>
+    <tbody>
+      {% for spec in catalogue %}
+        <tr{% if not spec.shown %} style="opacity: .55"{% endif %}>
+          <td><strong>{{ spec.label }}</strong>{% if spec.group %}<div class="note">{{ spec.group }}</div>{% endif %}</td>
+          <td>{% if spec.population == 'box' %}per box{% elif spec.population == 'person' %}per person{% else %}per frame{% endif %}</td>
+          <td>{% if spec.shape == 'numeric' %}number &rarr; curve{% else %}named values &rarr; bars{% endif %}</td>
+          <td>{{ spec.pass }}</td>
+          <td>{{ spec.detail }}</td>
+          <td>{% if spec.available %}<span class="avail yes">available</span>
+              {% else %}<span class="avail no" title="{{ spec.why }}">not yet</span>
+              <div class="note">{{ spec.why }}</div>{% endif %}</td>
+          <td><input type="checkbox" class="tga-show-tag" value="{{ spec.name }}"
+                     aria-label="show {{ spec.label }}"{% if spec.shown %} checked{% endif %}></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>Reading the charts</h3>
+  <ul>
+    <li><strong>Measured tags are curves.</strong> The tag's raw values are sorted and cut into
+      separate bins holding the same number of entries &mdash; at least 10 each, up to 32 bins
+      &mdash; and each point is one bin scored, placed at its median value. A small eval gets
+      fewer, wider bins, so the line always spans the data. Equal-sized bins mean no point is
+      noisier than its neighbours. A measure with a dozen or fewer distinct values (crowding,
+      usually) gets one point per value instead. Box size is in pixels: the square root of the
+      box's width &times; height. Because one number hides the shape, box width and box height
+      are curves of their own, hovering a box-size point shows its typical width &times; height,
+      and the box-size card plots every labelled box by width and height, found or missed.</li>
+    <li><strong>Hover a point for its 95% interval</strong> (Wilson) on proportions &mdash;
+      recall, precision, specificity. mAP and F1 have no simple interval. A wide interval
+      means few examples there; do not read shape into it.</li>
+    <li><strong>Zoom</strong> by dragging a box over a chart (a flat drag zooms the x axis only);
+      double-click to reset.</li>
+    <li><strong>The grey strip under a curve</strong> is how the measure is distributed, on the
+      same axis, with the low / medium / high cut points the tables use.</li>
+    <li><strong>Named tags are bars</strong>, one per value, with the whole population as a
+      rule. Open &ldquo;each value across confidence&rdquo; to see whether a gap holds at every
+      threshold or only at the eval's.</li>
+    <li>Terciles still exist: the cross-tab and custom slice need named buckets to intersect.</li>
+  </ul>
+</details>
+
+<h2 id="tga-sources">Data sources</h2>
+<p class="note">
+  What this page read. Only match outcomes are required; other gaps cost tags, not the page.
+</p>
+<table>
+  <thead><tr><th class="rowlabel">source</th><th class="rowlabel">state</th>
+             <th class="rowlabel">detail</th></tr></thead>
+  <tbody>
+    {% for source in sources %}
+      <tr>
+        <td class="rowlabel">{{ source.label }}</td>
+        <td class="rowlabel"><span class="state {{ source.state }}">{{ source.state }}</span></td>
+        <td class="rowlabel">{{ source.detail }}
+          {% if source.key == "box_measures" and source.state != "ok" %}
+            <form method="post" action="{{ measure_url }}?{{ query }}" style="display:inline">
+              {% csrf_token %}
+              <input type="hidden" name="measure_kind" value="box">
+              <button type="submit" class="button">Measure now</button>
+            </form>
+          {% endif %}
+          {% if source.key == "persons" and source.cause == "measures" %}
+            <form method="post" action="{{ measure_url }}?{{ query }}" style="display:inline">
+              {% csrf_token %}
+              <input type="hidden" name="measure_kind" value="box">
+              <button type="submit" class="button">Measure now</button>
+            </form>
+          {% endif %}
+          {% if source.key == "local_quality" and source.can_measure %}
+            <form method="post" action="{{ measure_url }}?{{ query }}" style="display:inline">
+              {% csrf_token %}
+              <input type="hidden" name="measure_kind" value="local">
+              <button type="submit" class="button">{% if source.state == "ok" %}Re-measure{% else %}Measure now{% endif %}</button>
+            </form>
+          {% endif %}
+          {% if source.key == "measures" and source.state != "ok" %}
+            {% comment %} The person reading "not measured yet" is the person who wants it
+               measured; sending them to find the dataset is a detour. {% endcomment %}
+            <form method="post" action="{{ measure_url }}?{{ query }}" style="display:inline">
+              {% csrf_token %}
+              <button type="submit" class="button">Measure now</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% with report=report %}
+
+<p class="note">
+  Re-scored from the stored match outcomes — nothing re-run. Confidence
+  <code>&ge; {{ report.score_threshold }}</code>, match IoU <code>{{ report.match_iou|floatformat:2 }}</code>
+  (mAP50-95 over <code>{{ report.iou_thresholds|join:", " }}</code>).
+  {% if report.backfilled %}Match table rebuilt from saved predictions.{% endif %}
+</p>
+
+{% if report.check %}
+  {% if report.check.agrees %}
+    <div class="banner ok">
+      Unfiltered, this page reproduces the eval's stored mAP50, mAP50-95, precision and
+      recall exactly (largest difference {{ report.check.worst|floatformat:8 }}).
+    </div>
+  {% else %}
+    <div class="banner bad">
+      <strong>This page disagrees with the eval's stored metrics.</strong> Unfiltered it
+      should reproduce them exactly, so the slices below are not trustworthy — the match
+      table and the metrics were probably scored at different thresholds.
+      <table>
+        <thead><tr><th class="rowlabel">Metric</th><th>Eval</th><th>This page</th><th>Difference</th></tr></thead>
+        <tbody>
+        {% for row in report.check.checks %}
+          <tr><td class="rowlabel">{{ row.label }}</td><td>{{ row.stored|floatformat:6 }}</td>
+              <td>{{ row.computed|floatformat:6 }}</td><td>{{ row.difference|floatformat:8 }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endif %}
+
+<h2>Coverage</h2>
+<table>
+  <tbody>
+    <tr><td class="rowlabel">Images in the eval</td><td>{{ report.coverage.images }}</td></tr>
+    <tr><td class="rowlabel">Ground-truth boxes</td><td>{{ report.coverage.gt }}</td></tr>
+    <tr><td class="rowlabel">Images carrying tag answers</td><td>{{ report.coverage.images_with_tags }}</td></tr>
+    {% if report.coverage.images_not_in_eval %}
+      <tr><td class="rowlabel">Tagged images not in this eval</td>
+          <td>{{ report.coverage.images_not_in_eval }}</td></tr>
+    {% endif %}
+    {% if report.coverage.row_mismatches %}
+      <tr><td class="rowlabel">Images whose box tags were dropped</td>
+          <td>{{ report.coverage.row_mismatches }}</td></tr>
+    {% endif %}
+    {% if report.coverage.box_measure_mismatches %}
+      <tr><td class="rowlabel">Images whose box measures were dropped</td>
+          <td>{{ report.coverage.box_measure_mismatches }}</td></tr>
+    {% endif %}
+    {% if report.coverage.ambiguous_filenames %}
+      <tr><td class="rowlabel">Images with an ambiguous filename</td>
+          <td>{{ report.coverage.ambiguous_filenames }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+{% if report.coverage.ambiguous_filenames %}
+  <p class="note">
+    {{ report.coverage.ambiguous_filenames }} image(s) share a basename across subdirectories.
+    Measurements join by filename, so they were left unattributed rather than guessed.
+  </p>
+{% endif %}
+{% if report.coverage.row_mismatches %}
+  <p class="note">
+    {{ report.coverage.row_mismatches }} image(s): labels and tag answers drifted apart, so their
+    <em>box</em> tags were dropped rather than misattributed. Frame tags unaffected; re-sync to fix.
+  </p>
+{% endif %}
+{% if report.coverage.box_measure_mismatches %}
+  {% comment %} Loud, because the boxes do not vanish: they land in "not measured", where a
+     whole class dropped by a bad join is indistinguishable from a pass that
+     never ran. {% endcomment %}
+  <div class="banner">
+    <strong>{{ report.coverage.box_measure_mismatches }} image(s) lost their box measures.</strong>
+    The sidecar and this eval's labels disagree about what sits on a row, so pose, person size
+    and source class were dropped rather than attributed to the wrong box — they appear below
+    under &ldquo;not measured&rdquo;. Re-run &ldquo;Measure box statistics&rdquo; if the labels
+    have changed since.
+  </div>
+{% endif %}
+
+<h2 id="tga-whole">Whole dataset</h2>
+<div class="result">
+  <div class="tiles">
+    <div class="tile"><div class="k">{{ report.ap_label }}</div><div class="v">{{ report.overall.map50|floatformat:4 }}</div></div>
+    <div class="tile"><div class="k">mAP50-95</div><div class="v">{{ report.overall.map50_95|floatformat:4 }}</div></div>
+    <div class="tile"><div class="k">precision</div><div class="v">{{ report.overall.precision|floatformat:4 }}</div></div>
+    <div class="tile"><div class="k">recall</div><div class="v">{{ report.overall.recall|floatformat:4 }}</div></div>
+    <div class="tile"><div class="k">F1</div><div class="v">{{ report.overall.f1|floatformat:4 }}</div></div>
+    <div class="tile"><div class="k">images</div><div class="v">{{ report.overall.images }}</div></div>
+    <div class="tile"><div class="k">gt boxes</div><div class="v">{{ report.overall.gt }}</div></div>
+  </div>
+</div>
+
+<p class="note">
+  Everything that moves with the confidence threshold, swept from the table's floor
+  ({{ report.score_floor }}) to 1. Precision, recall and F1 are read off the deployed
+  {% if report.operating_is_ap %}set{% else %}(NMS-suppressed) set{% endif %}; the
+  precision&ndash;recall curves are the raw set AP integrates.
+</p>
+<div class="tgc-grid" id="tga-confidence">
+  <div class="tgc-card">
+    <div class="tgc-head">
+      <h3>Precision, recall and F1 across confidence</h3>
+      <select id="tga-conf-mode" aria-label="lines">
+        <option value="overall">all classes</option>
+        <option value="classes">F1 per class</option>
+      </select>
+    </div>
+    <p class="sub" id="tga-conf-sub">Where the eval's threshold sits on the trade-off, and where F1 peaks.</p>
+    <div class="tgc-plot"><canvas id="tga-conf-lines"></canvas><div class="tgc-status">Drawing…</div></div>
+  </div>
+  <div class="tgc-card">
+    <h3>Precision&ndash;recall per class</h3>
+    <p class="sub">The curve each class's {{ report.ap_label|slice:"1:" }} is the area under. Dots mark the eval's threshold.</p>
+    <div class="tgc-plot"><canvas id="tga-conf-pr"></canvas></div>
+  </div>
+  <div class="tgc-card">
+    <h3>Where predictions land</h3>
+    <p class="sub">Confidence of every prediction, split by whether it matched a box (IoU &ge;
+      <span id="tga-conf-iou">0.5</span>). Log scale: the floor is full of junk by design.</p>
+    <div class="tgc-plot"><canvas id="tga-conf-scores"></canvas></div>
+  </div>
+  <div class="tgc-card">
+    <h3>How tight the found boxes are</h3>
+    <p class="sub">IoU of every true positive at the eval's threshold with the box it matched.
+      Mass near the left edge means boxes found, but loosely &mdash; what mAP50-95 punishes.</p>
+    <div class="tgc-plot"><canvas id="tga-conf-iou-hist"></canvas></div>
+  </div>
+</div>
+
+<h2 id="tga-partial">Partial detections</h2>
+<p class="note">
+  A box drawn around only part of an object &mdash; the slide of a pistol, the stock of a rifle &mdash;
+  overlaps the labelled box too little to match, so the eval counts it twice: once as a missed box
+  and once as a false positive, with nothing tying the two together. Here each missed box is given a
+  cause from the predictions of its class that overlap it: <b>partial</b> when one lies at least
+  <span class="tga-part-inside">80%</span> inside it and is smaller, <b>oversized</b> when one covers at
+  least that much of it and is larger, <b>shifted</b> for any other overlap. Each false positive is
+  sorted the same way against its best labelled box. Scored at the eval's own confidence; click a
+  segment to see its boxes or frames.
+</p>
+<div id="tga-partials">
+  <div class="tgc-controls">
+    <label>class <select id="tga-part-class"><option value="">all classes</option></select></label>
+  </div>
+  <div class="tgc-headline" id="tga-part-headline"></div>
+  <div class="tgc-grid">
+    <div class="tgc-card">
+      <h3>Why labelled boxes were missed</h3>
+      <p class="sub">Every labelled box, by what the model drew on it. Orange is the one this section is about.</p>
+      <div class="tgc-plot"><canvas id="tga-part-misses"></canvas><div class="tgc-status">Drawing…</div></div>
+    </div>
+    <div class="tgc-card">
+      <h3>What the false positives are</h3>
+      <p class="sub">The other half of the same mistakes: a piece of a missed box is the miss on the left, counted again.</p>
+      <div class="tgc-plot"><canvas id="tga-part-fps"></canvas></div>
+      <p class="tgc-caption" id="tga-part-fps-note"></p>
+    </div>
+    <div class="tgc-card wide">
+      <div class="tgc-head">
+        <h3>Detections by match IoU</h3>
+        <label class="tgc-legend-note">IoU &ge; <b id="tga-part-iou-value">0.50</b>
+          <input type="range" id="tga-part-iou" min="0" max="0" step="1" value="0"
+                 aria-label="match IoU" style="vertical-align: middle; width: 220px"></label>
+        <label class="tgc-legend-note">confidence &ge; <b id="tga-part-conf-value">—</b>
+          <input type="range" id="tga-part-conf" min="0" max="0" step="1" value="0"
+                 aria-label="confidence" style="vertical-align: middle; width: 220px"></label>
+      </div>
+      <p class="sub">Every prediction above the chosen confidence, by what it is when a match needs
+        this IoU. Slide IoU left and watch pieces turn into matches: how much of the false-positive count
+        is the IoU bar and not the model looking at the wrong thing. Below the eval's own IoU this is a
+        what-if &mdash; same greedy matching, a looser bar. Slide confidence right to see which causes
+        a stricter cut actually removes.</p>
+      <div class="tgc-plot"><canvas id="tga-part-iou-bars"></canvas></div>
+      <p class="tgc-caption" id="tga-part-iou-note"></p>
+    </div>
+    <div class="tgc-card">
+      <h3>Predicted size against labelled size</h3>
+      <p class="sub">Area of the predicted box over the area of the labelled box it overlaps. Found boxes
+        peaking left of &times;1 mean the model draws small even when it matches.</p>
+      <div class="tgc-plot"><canvas id="tga-part-ratio"></canvas></div>
+    </div>
+    <div class="tgc-card">
+      <h3>Partial rate by box size</h3>
+      <p class="sub">Whether pieces are a close-up problem or a far-away one, and how much recall they cost at each size.</p>
+      <div class="tgc-plot"><canvas id="tga-part-size"></canvas></div>
+    </div>
+  </div>
+</div>
+
+{% if test_sets %}{% include "admin/eval_pipelines/_test_sets.html" %}{% endif %}
+
+<h2 id="tga-measured">Measured tags</h2>
+<p class="note">
+  Metrics as a function of a measured value rather than of three buckets. Each point is an
+  equal share of the population; drag over a chart to zoom, double-click to reset; the strip underneath is the
+  measure's own distribution with the tercile cuts marked.
+</p>
+<div class="tgc-grid">
+  {% for breakdown in report.breakdowns %}
+    {% if breakdown.name in curve_names %}{% include "admin/eval_pipelines/_tag_chart_card.html" %}{% endif %}
+  {% empty %}
+    <p class="note">No tag can slice this eval yet &mdash; see Data sources above.</p>
+  {% endfor %}
+</div>
+
+<h2 id="tga-named">Named tags</h2>
+<p class="note">
+  Tags whose values are names, not numbers: your annotators' answers, and the computed
+  source class. One bar per value.
+</p>
+<div class="tgc-grid">
+  {% for breakdown in report.breakdowns %}
+    {% if breakdown.name not in curve_names %}{% include "admin/eval_pipelines/_tag_chart_card.html" %}{% endif %}
+  {% endfor %}
+</div>
+
+
+<h2 id="tga-people">People</h2>
+<p class="note">
+  The one population here where a false positive has an owner. Each person the measures pass
+  found is a row, and each class a yes/no asked of both the labels and the model &mdash; so a
+  person carrying nothing is evidence too. That is why precision, specificity and accuracy
+  exist here and nowhere else: a box tag has no row for the person the model never fired on.
+</p>
+
+{% if not report.persons.available %}
+  <div class="banner">{{ report.persons.detail }}</div>
+{% else %}
+<div class="people">
+
+  {% with overall=report.persons.overall orphans=report.persons.orphans %}
+  <h3>Every person</h3>
+  <p class="note">
+    {{ report.persons.persons }} person(s) &times; {{ overall.classes_scored }} class(es)
+    &mdash; {{ report.persons.classes|join:", " }} &mdash; at the eval's operating confidence
+    ({{ report.score_threshold|floatformat:3 }}). Rates are micro-averaged, so every
+    person-class decision counts once.
+  </p>
+  <div class="result">
+    <div class="tiles">
+      <div class="tile"><div class="k">people</div><div class="v">{{ overall.persons }}</div></div>
+      <div class="tile"><div class="k">F1</div><div class="v">{{ overall.f1|floatformat:4 }}</div></div>
+      <div class="tile"><div class="k">precision</div><div class="v">{{ overall.precision|floatformat:4 }}</div></div>
+      <div class="tile"><div class="k">recall</div><div class="v">{{ overall.recall|floatformat:4 }}</div></div>
+      <div class="tile"><div class="k">specificity</div><div class="v">{{ overall.specificity|floatformat:4 }}</div></div>
+      <div class="tile"><div class="k">accuracy</div><div class="v">{{ overall.accuracy|floatformat:4 }}</div></div>
+    </div>
+    <table class="confusion">
+      <thead><tr><th class="rowlabel"></th><th>model says yes</th><th>model says no</th></tr></thead>
+      <tbody>
+        <tr><th class="rowlabel">labels say yes</th>
+            <td class="hit" data-members='{"people": "hit"}' data-title="people the model got right (hit)">{{ overall.hit }}</td><td class="miss" data-members='{"people": "miss"}' data-title="people with a missed class (miss)">{{ overall.miss }}</td></tr>
+        <tr><th class="rowlabel">labels say no</th>
+            <td class="alarm" data-members='{"people": "false_alarm"}' data-title="people with a false alarm">{{ overall.false_alarm }}</td>
+            <td class="reject" data-members='{"people": "correct_reject"}' data-title="people correctly rejected">{{ overall.correct_reject }}</td></tr>
+      </tbody>
+    </table>
+    <details>
+      <summary>per class</summary>
+      <table>
+        <thead><tr><th class="rowlabel">class</th><th>people</th><th>labelled</th>
+                   <th>hit</th><th>miss</th><th>false alarm</th><th>correct reject</th>
+                   <th>precision</th><th>recall</th><th>F1</th><th>specificity</th></tr></thead>
+        <tbody>
+          {% for row in overall.per_class %}
+            <tr>
+              <td class="rowlabel">{{ row.class_name }}</td>
+              <td>{{ row.persons }}</td><td data-members='{"people": "labelled", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} · labelled">{{ row.gt_yes }}</td>
+              <td data-members='{"people": "hit", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} · hit">{{ row.hit }}</td><td data-members='{"people": "miss", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} · miss">{{ row.miss }}</td>
+              <td data-members='{"people": "false_alarm", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} · false alarm">{{ row.false_alarm }}</td><td data-members='{"people": "correct_reject", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} · correct reject">{{ row.correct_reject }}</td>
+              {% if row.has_predictions %}<td>{{ row.precision|floatformat:4 }}</td>
+              {% else %}<td class="na">&mdash;</td>{% endif %}
+              {% if row.has_positives %}<td>{{ row.recall|floatformat:4 }}</td>
+                <td>{{ row.f1|floatformat:4 }}</td>
+              {% else %}<td class="na" colspan="2">nobody carries this class</td>{% endif %}
+              <td>{{ row.specificity|floatformat:4 }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+  </div>
+
+  <div class="tgc-grid">
+    {% for breakdown in report.person_breakdowns %}
+      {% include "admin/eval_pipelines/_tag_chart_card.html" %}
+    {% endfor %}
+  </div>
+
+  <h3>Boxes on nobody</h3>
+  <p class="note">
+    The tables above account for <em>people</em>, so they silently do not account for boxes: a
+    weapon on the ground, or on somebody the person detector walked past, belongs to no row up
+    there. Those boxes are counted here on the one thing they support &mdash; was it found
+    &mdash; so a model cannot look good on people while missing half the dataset's objects.
+  </p>
+  <div class="result">
+    <div class="tiles">
+      <div class="tile"><div class="k">gt on a person</div><div class="v">{{ orphans.gt_on_person }}</div></div>
+      <div class="tile" data-members='{"orphans": "on_nobody"}' data-title="boxes on nobody"><div class="k">gt on nobody</div><div class="v">{{ orphans.gt_on_nobody }}</div></div>
+      <div class="tile" data-members='{"orphans": "unmeasured"}' data-title="boxes in unmeasured frames"><div class="k">gt not measured</div><div class="v">{{ orphans.gt_unmeasured }}</div></div>
+      <div class="tile"><div class="k">people</div><div class="v">{{ orphans.people }}</div></div>
+      <div class="tile"><div class="k">frames measured</div><div class="v">{{ orphans.images_measured }} / {{ orphans.images_total }}</div></div>
+    </div>
+    {% if orphans.per_class %}
+      <table>
+        <thead><tr><th class="rowlabel">class</th><th>gt boxes</th><th>on nobody</th>
+                   <th>found</th><th>missed</th><th>recall</th><th>not measured</th></tr></thead>
+        <tbody>
+          {% for row in orphans.per_class %}
+            <tr>
+              <td class="rowlabel">{{ row.class_name }}</td>
+              <td data-members='{"orphans": "gt", "class": {{ row.class_id }}}' data-title="every {{ row.class_name }} box">{{ row.gt }}</td><td data-members='{"orphans": "on_nobody", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} boxes on nobody">{{ row.on_nobody }}</td>
+              <td data-members='{"orphans": "found", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} on nobody · found">{{ row.found }}</td><td data-members='{"orphans": "missed", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} on nobody · missed">{{ row.missed }}</td>
+              {% if row.on_nobody %}<td>{{ row.recall|floatformat:4 }}</td>
+              {% else %}<td class="na">&mdash;</td>{% endif %}
+              <td data-members='{"orphans": "unmeasured", "class": {{ row.class_id }}}' data-title="{{ row.class_name }} in unmeasured frames">{{ row.unmeasured }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="note">Every ground-truth box in this eval sits on somebody.</p>
+    {% endif %}
+    <p class="note">
+      Predictions above the operating confidence, the same three ways:
+      <strong>{{ orphans.predictions.on_person }}</strong> on a person (counted above),
+      <strong>{{ orphans.predictions.on_nobody }}</strong> on nobody in a measured frame
+      (false alarms with no owner, so in no per-person rate),
+      <strong>{{ orphans.predictions.unmeasured }}</strong> in frames the pass never looked
+      at{% if orphans.predictions.no_geometry %}, and
+      <strong>{{ orphans.predictions.no_geometry }}</strong> with no box in the match table at
+      all &mdash; their record stored no frame size, which no re-run will fix{% endif %}.
+      {% if orphans.images_drifted %}
+        {{ orphans.images_drifted }} frame(s) were skipped entirely: their labels and the
+        measures sidecar disagree about which box sits on which line &mdash; re-run the
+        measures pass to line them up.
+      {% endif %}
+    </p>
+  </div>
+  {% endwith %}
+
+</div>
+{% endif %}
+
+{% if report.tags_without_data %}
+  <h2>Tags with no data here</h2>
+  <p class="note">
+    Defined, but unable to slice this eval — listed rather than silently dropped.
+  </p>
+  <table>
+    <thead><tr><th class="rowlabel">tag</th><th class="rowlabel">scope</th>
+               <th class="rowlabel">source</th><th class="rowlabel">why</th></tr></thead>
+    <tbody>
+      {% for entry in report.tags_without_data %}
+        <tr>
+          <td class="rowlabel" title="{{ entry.description }}">{{ entry.label }}{% if entry.group %} <span class="note">({{ entry.group }})</span>{% endif %}</td>
+          <td class="rowlabel">{% if entry.kind == 'box' %}box-wide{% else %}frame-wide{% endif %}</td>
+          <td class="rowlabel">{% if entry.source == 'auto' %}computed{% else %}annotator{% endif %}</td>
+          <td class="rowlabel">{{ entry.detail }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+<h2 id="tga-card">All tags</h2>
+<p class="note">
+  Every tag value on one grid, swept by confidence. Each tag scores on its own population
+  &mdash; frames, people or boxes &mdash; and dashes the columns that population cannot
+  answer: no precision for a box slice, no mAP for a person slice. Each tag's first row is the
+  whole dataset at the same confidence, and the shading is against it.
+</p>
+<p class="note">
+  Shaded worst &rarr; best down each column, <strong>within each tag</strong>: one scale
+  across tags would just darken whichever tag holds the dataset's hardest slice, every time.
+</p>
+<div class="sweep">
+  <label for="tga-threshold">confidence</label>
+  <input type="range" id="tga-threshold" min="0" max="1000" value="500" step="5">
+  <span class="at" id="tga-threshold-at">—</span>
+  <button type="button" class="button" id="tga-threshold-reset">Back to eval's point</button>
+  <span class="eval-point" id="tga-threshold-note"></span>
+</div>
+<div id="tga-scorecard"></div>
+
+<h2 id="tga-crosstab">Cross-tab</h2>
+<p class="note">
+  One metric over two tags' values, intersected: a cell is the images, people or boxes
+  answering both. The most specific scope wins &mdash; a person tag scores people; a box tag
+  with a frame tag scores boxes, ground-truth-side metrics only. A person tag with a box tag
+  keeps the people owning at least one box the box clause selected.
+</p>
+<div class="controls">
+  <div><label for="tga-a">rows</label><select id="tga-a"></select></div>
+  <div><label for="tga-b">columns</label><select id="tga-b"></select></div>
+  <div><label for="tga-metric">metric</label><select id="tga-metric"></select></div>
+  <div><button type="button" class="button" id="tga-cross-go">Build grid</button></div>
+</div>
+<div id="tga-cross"></div>
+
+<h2 id="tga-custom">Custom slice</h2>
+<p class="note">
+  Any intersection of tag values. Adding a box tag drops the slice to boxes, scored on recall.
+</p>
+<div id="tga-clauses"></div>
+<div class="controls">
+  <button type="button" class="button" id="tga-add">Add condition</button>
+  <button type="button" class="button default" id="tga-run">Score this slice</button>
+</div>
+<div id="tga-slice"></div>
+
+{% comment %}The page's JS keys off these; they only exist when a report was
+built, which is what the script's own guard checks for. A {# #} comment would
+not do here: Django only strips those on a single line, so a wrapped one renders
+as page text.{% endcomment %}
+{{ report.tags|json_script:"tga-tags" }}
+{{ report.frame_metrics|json_script:"tga-frame-metrics" }}
+{{ report.box_metrics|json_script:"tga-box-metrics" }}
+{{ report.person_metrics|json_script:"tga-person-metrics" }}
+{{ bars|json_script:"tga-bars" }}
+{{ tag_glossary|json_script:"tag-glossary" }}
+
+{% endwith %}
+{% endif %}
+
+</div>
+
+<script>
+(function () {
+  // The match IoU re-scores the whole page server-side (the headline tiles and
+  // tag tables are rendered there), so moving it reloads -- on release, not on
+  // every step, and back to where the reader was looking.
+  const bar = document.getElementById("tga-iou-bar");
+  if (!bar) { return; }
+  const KEY = "tga-iou-scroll";
+  try {
+    const saved = sessionStorage.getItem(KEY);
+    if (saved !== null) {
+      sessionStorage.removeItem(KEY);
+      window.addEventListener("load", () => window.scrollTo(0, Number(saved)));
+    }
+  } catch (e) { /* storage blocked: land at the top */ }
+  const slider = document.getElementById("tga-iou");
+  const at = document.getElementById("tga-iou-at");
+  const fallback = Number(bar.dataset.default);
+  function go(value) {
+    const url = bar.dataset.base
+      + (Math.abs(value - fallback) < 1e-9 ? "" : "&iou=" + value.toFixed(2)) + location.hash;
+    try { sessionStorage.setItem(KEY, String(window.scrollY)); } catch (e) { /* ignore */ }
+    bar.classList.add("loading");
+    at.textContent = value.toFixed(2) + " …";
+    location.href = url;
+  }
+  slider.addEventListener("input", () => { at.textContent = Number(slider.value).toFixed(2); });
+  slider.addEventListener("change", () => go(Number(slider.value)));
+  const reset = document.getElementById("tga-iou-reset");
+  if (reset) { reset.addEventListener("click", () => go(fallback)); }
+})();
+</script>
+<script src="{% static 'training/chart.umd.min.js' %}"></script>
+<script src="{% static 'eval_pipelines/tag_glossary.js' %}"></script>
+<script src="{% static 'eval_pipelines/tag_charts.js' %}"></script>
+<script src="{% static 'eval_pipelines/tag_members.js' %}"></script>
+{{ vlm_models|json_script:"tga-vlm-models" }}
+<script>
+// ------------------------------------------------------- VLM re-annotation flags
+// A bucket holding a frame whose labels a VLM rewrote after the eval was
+// scored is flagged, wherever that bucket is printed: a breakdown row, a
+// scorecard row, a chart card. Re-applied whenever the scorecard repaints
+// and whenever a re-annotation finishes or is undone.
+window.TagVlmFlags = (function () {
+  "use strict";
+  const URL_ = "{{ data_url|escapejs }}?{{ query|escapejs }}&mode=vlm_flags";
+  let buckets = {};
+  let pending = null;
+
+  function flag(count) {
+    const node = document.createElement("span");
+    node.className = "tgv-flag";
+    node.textContent = "\u2691 " + count;
+    node.title = count + " frame(s) here re-annotated by a VLM after this eval was scored";
+    return node;
+  }
+
+  function apply() {
+    document.querySelectorAll(".tgv-flag, .tgv-card-flag").forEach(node => node.remove());
+    document.querySelectorAll("tr[data-value]").forEach(row => {
+      const table = row.closest("table");
+      const tag = row.dataset.tag || (table && table.dataset.tag);
+      const count = tag && buckets[tag] && buckets[tag][row.dataset.value];
+      const cell = row.querySelector(".rowlabel");
+      if (count && cell) { cell.appendChild(flag(count)); }
+    });
+    document.querySelectorAll("[data-curve], [data-bars]").forEach(card => {
+      const values = buckets[card.dataset.curve || card.dataset.bars];
+      if (!values) { return; }
+      const note = document.createElement("p");
+      note.className = "tgv-card-flag";
+      note.textContent = "\u2691 Re-annotated by a VLM since scoring: "
+        + Object.entries(values).map(([value, n]) => value + " (" + n + ")").join(", ");
+      const head = card.querySelector(".tgc-head");
+      if (head) { head.insertAdjacentElement("afterend", note); }
+    });
+  }
+
+  function refresh() {
+    if (pending) { return pending; }
+    pending = fetch(URL_, { credentials: "same-origin" })
+      .then(response => response.json())
+      .then(data => {
+        pending = null;
+        if (data.error) { return; }
+        buckets = data.buckets || {};
+        const banner = document.getElementById("tga-vlm-banner");
+        if (banner) {
+          banner.hidden = !data.images.length;
+          banner.querySelector(".n").textContent = data.images.length;
+          banner.querySelector(".list").textContent = data.images.join(", ");
+        }
+        apply();
+      })
+      .catch(() => { pending = null; });
+    return pending;
+  }
+
+  {% if reannotated %}document.addEventListener("DOMContentLoaded", refresh);{% endif %}
+  return { refresh, apply };
+})();
+</script>
+<script>
+(function () {
+  const tagsNode = document.getElementById("tga-tags");
+  if (!tagsNode) { return; }
+  const TAGS = JSON.parse(tagsNode.textContent);
+  const FRAME_METRICS = JSON.parse(document.getElementById("tga-frame-metrics").textContent);
+  const BOX_METRICS = JSON.parse(document.getElementById("tga-box-metrics").textContent);
+  const PERSON_METRICS = JSON.parse(document.getElementById("tga-person-metrics").textContent);
+  const METRICS_BY_KIND = {
+    frame: FRAME_METRICS, person: PERSON_METRICS, box: BOX_METRICS,
+  };
+  // escapejs, not the default HTML escaping: this is a JS string, and
+  // "&" autoescaped to "&amp;" turns ?kind=base&eval=7 into a request whose
+  // second parameter is named "amp;eval" -- the view then 404s, and every
+  // fetch on this page parses an HTML error page as JSON.
+  const DATA_URL = "{{ data_url|escapejs }}?{{ query|escapejs }}";
+  const AP_LABEL = "{{ report.ap_label|default:'mAP50'|escapejs }}";
+  const byName = Object.fromEntries(TAGS.map(t => [t.name, t]));
+
+  // Built-in tags the reader unticked travel as ?hide=a,b, like ?source=: the
+  // server leaves them out of the index, so every section and fetch agrees.
+  (function () {
+    const boxes = [...document.querySelectorAll(".tga-show-tag")];
+    const apply = document.getElementById("tga-hide-apply");
+    if (!boxes.length || !apply) { return; }
+    const initial = boxes.map(box => box.checked).join();
+    boxes.forEach(box => box.addEventListener("change", () => {
+      apply.hidden = boxes.map(b => b.checked).join() === initial;
+    }));
+    apply.addEventListener("click", () => {
+      const params = new URLSearchParams(window.location.search);
+      // Tags outside the catalogue (hand-edited into the URL) stay hidden.
+      const catalogued = new Set(boxes.map(box => box.value));
+      const hide = (params.get("hide") || "").split(",").filter(n => n && !catalogued.has(n))
+        .concat(boxes.filter(box => !box.checked).map(box => box.value));
+      if (hide.length) { params.set("hide", hide.join(",")); } else { params.delete("hide"); }
+      window.location.search = params.toString();
+    });
+    document.querySelectorAll(".tga-open-builtin").forEach(link => link.addEventListener("click", () => {
+      document.getElementById("tga-how").open = true;
+    }));
+  })();
+
+  // Which population a tag slices, spelled out wherever a tag is named: in the
+  // cross-tab's option labels (where the value stays the tag's real name -- it
+  // is the wire key for every slice request) and over each band of the
+  // scorecard. Shared, because a tag silently meaning "people" in one section
+  // and "boxes" in the other is exactly the confusion it exists to prevent.
+  const SCOPE_SUFFIX = { box: "  (box-wide)", person: "  (per person)", frame: "" };
+
+  function option(value, label) {
+    const node = document.createElement("option");
+    node.value = value;
+    node.textContent = label;
+    return node;
+  }
+
+  function fill(select, entries) {
+    select.innerHTML = "";
+    entries.forEach(([value, label]) => select.appendChild(option(value, label)));
+  }
+
+  function number(value) {
+    return value === null || value === undefined ? "—" : Number(value).toFixed(4);
+  }
+
+  // For tag names and values carried on a row as data-* attributes: those are
+  // what a click sends back as a slice, so they must arrive verbatim.
+  function attr(value) {
+    return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // ------------------------------------------------------------ scorecard
+  // Every tag value at one confidence, re-fetched as the slider moves. The
+  // server re-scores from the stored match table, so this costs no re-run --
+  // but it is a request per settle, hence the debounce and the in-flight guard.
+  const sweep = document.getElementById("tga-threshold");
+  const sweepAt = document.getElementById("tga-threshold-at");
+  const sweepNote = document.getElementById("tga-threshold-note");
+  const sweepReset = document.getElementById("tga-threshold-reset");
+  const card = document.getElementById("tga-scorecard");
+  let evalThreshold = null;
+  let sweepTimer = null;
+  let sweepSeq = 0;
+
+  function fmt(value) {
+    return value === null || value === undefined ? "—" : Number(value).toFixed(3);
+  }
+
+  function renderScorecard(data) {
+    if (!data.groups.length) {
+      card.textContent = "No tag on this eval can slice it.";
+      return;
+    }
+    let html = '<table class="card" data-threshold="' + attr(data.score_cut) + '"><thead><tr>'
+      + '<th class="rowlabel">tag / value</th><th>n</th>';
+    data.columns.forEach(c => {
+      html += '<th' + (c.swept ? "" : ' class="fixed"') + ">" + c.label + "</th>";
+    });
+    html += "</tr></thead><tbody>";
+
+    data.groups.forEach(group => {
+      const span = data.columns.length + 2;
+      html += '<tr class="band"><th colspan="' + span + '">' + group.label
+        + (SCOPE_SUFFIX[group.kind] || "")
+        + (group.source === "auto" ? "  · computed" : "")
+        + (group.unit ? '<span class="unit">' + group.unit + "</span>" : "")
+        + "</th></tr>";
+
+      group.rows.forEach(row => {
+        html += (row.empty ? "<tr>" : '<tr data-tag="' + attr(group.name) + '" data-value="'
+                 + attr(row.value) + '" title="click to see these">')
+          + '<td class="rowlabel">' + row.value + "</td>"
+          + "<td>" + row.population + "</td>";
+        data.columns.forEach(c => {
+          const value = row.metrics[c.key];
+          const shade = (row.intensity || {})[c.key];
+          if (value === null || value === undefined) {
+            html += '<td class="na">—</td>';
+          } else if (shade === null || shade === undefined) {
+            html += "<td>" + fmt(value) + "</td>";
+          } else {
+            html += '<td class="shade" style="--i:' + shade + '">' + fmt(value) + "</td>";
+          }
+        });
+        html += "</tr>";
+      });
+    });
+    html += "</tbody></table>";
+    card.innerHTML = html;
+  }
+
+  function loadScorecard(threshold) {
+    const seq = ++sweepSeq;
+    const params = new URLSearchParams({ mode: "scorecard" });
+    if (threshold !== null && threshold !== undefined) { params.set("threshold", threshold); }
+    card.classList.add("sweep-busy");
+    fetch(DATA_URL + "&" + params.toString())
+      .then(response => response.json())
+      .then(data => {
+        // A slower earlier request must not repaint over a newer one.
+        if (seq !== sweepSeq) { return; }
+        card.classList.remove("sweep-busy");
+        if (data.error) { card.textContent = data.error; return; }
+        if (evalThreshold === null) {
+          evalThreshold = data.score_threshold;
+          sweep.min = String(Math.round(data.score_floor * 1000));
+          sweep.value = String(Math.round(data.score_cut * 1000));
+          sweepNote.textContent = "eval scored at " + fmt(data.score_threshold)
+            + " · table floor " + fmt(data.score_floor);
+        }
+        sweepAt.textContent = fmt(data.score_cut)
+          + (data.at_eval_threshold ? "" : " *");
+        renderScorecard(data);
+        window.TagVlmFlags.apply();
+      })
+      .catch(error => {
+        if (seq !== sweepSeq) { return; }
+        card.classList.remove("sweep-busy");
+        card.textContent = String(error);
+      });
+  }
+
+  if (sweep) {
+    sweep.addEventListener("input", () => {
+      sweepAt.textContent = (sweep.value / 1000).toFixed(3);
+      clearTimeout(sweepTimer);
+      sweepTimer = setTimeout(() => loadScorecard(sweep.value / 1000), 180);
+    });
+    sweepReset.addEventListener("click", () => {
+      if (evalThreshold === null) { return; }
+      sweep.value = String(Math.round(evalThreshold * 1000));
+      loadScorecard(evalThreshold);
+    });
+    card.textContent = "Scoring…";
+    loadScorecard(null);
+  }
+
+  // ------------------------------------------------------------ cross-tab
+  const selectA = document.getElementById("tga-a");
+  const selectB = document.getElementById("tga-b");
+  const selectMetric = document.getElementById("tga-metric");
+  const tagOptions = TAGS.map(t => [
+    t.name,
+    (t.label || t.name)
+      + (SCOPE_SUFFIX[t.kind] || "")
+      + (t.source === "auto" ? "  · computed" : ""),
+  ]);
+  fill(selectA, tagOptions);
+  fill(selectB, tagOptions);
+  if (TAGS.length > 1) { selectB.selectedIndex = 1; }
+
+  // The same precedence resolve_clauses applies server-side: a person clause
+  // wins, then a box clause, and only two frame tags keep the full frame set.
+  function pairKind(a, b) {
+    const kinds = [(byName[a] || {}).kind, (byName[b] || {}).kind];
+    if (kinds.includes("person")) { return "person"; }
+    return kinds.every(kind => kind === "frame") ? "frame" : "box";
+  }
+
+  function refreshMetrics() {
+    const kind = pairKind(selectA.value, selectB.value);
+    const previous = selectMetric.value;
+    fill(selectMetric, METRICS_BY_KIND[kind]);
+    if ([...selectMetric.options].some(o => o.value === previous)) { selectMetric.value = previous; }
+  }
+  selectA.addEventListener("change", refreshMetrics);
+  selectB.addEventListener("change", refreshMetrics);
+  refreshMetrics();
+
+  function renderCross(data) {
+    const target = document.getElementById("tga-cross");
+    let html = '<table class="grid"><thead><tr><th class="rowlabel">'
+      + data.tag_a + " \\ " + data.tag_b + "</th>";
+    data.columns.forEach(c => { html += "<th>" + c + "</th>"; });
+    html += "</tr></thead><tbody>";
+    data.rows.forEach(row => {
+      html += '<tr><th class="rowlabel">' + row.label + "</th>";
+      row.cells.forEach((cell, position) => {
+        if (cell.value === null) {
+          html += '<td class="empty">—</td>';
+        } else {
+          const pair = [[data.tag_a, row.label], [data.tag_b, data.columns[position]]];
+          html += '<td class="cell" style="--i:' + cell.intensity + '" data-clauses="'
+            + attr(JSON.stringify(pair)) + '" title="click to see these">'
+            + Number(cell.value).toFixed(3)
+            + '<span class="pop">' + cell.population + " " + data.population_label + "</span></td>";
+        }
+      });
+      html += "</tr>";
+    });
+    html += "</tbody></table><p class='note'>Shading runs from the grid's own worst cell to its"
+      + " best, so it compares cells with each other and not with any absolute scale.</p>";
+    target.innerHTML = html;
+  }
+
+  document.getElementById("tga-cross-go").addEventListener("click", () => {
+    const params = new URLSearchParams({
+      mode: "cross", tag_a: selectA.value, tag_b: selectB.value, metric: selectMetric.value,
+    });
+    document.getElementById("tga-cross").textContent = "Scoring…";
+    fetch(DATA_URL + "&" + params.toString())
+      .then(response => response.json())
+      .then(data => {
+        if (data.error) { document.getElementById("tga-cross").textContent = data.error; return; }
+        renderCross(data);
+      })
+      .catch(error => { document.getElementById("tga-cross").textContent = String(error); });
+  });
+
+  // --------------------------------------------------------- custom slice
+  const clauses = document.getElementById("tga-clauses");
+
+  function addClause() {
+    const row = document.createElement("div");
+    row.className = "clause";
+    const and = document.createElement("span");
+    and.className = "and";
+    and.textContent = clauses.children.length ? "and" : "where";
+    const tagSelect = document.createElement("select");
+    fill(tagSelect, tagOptions);
+    const valueSelect = document.createElement("select");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button";
+    remove.textContent = "×";
+
+    function refreshValues() {
+      const tag = byName[tagSelect.value] || { values: [] };
+      fill(valueSelect, tag.values.map(v => [v, v + " (" + (tag.counts[v] || 0) + ")"]));
+    }
+    tagSelect.addEventListener("change", refreshValues);
+    refreshValues();
+    remove.addEventListener("click", () => {
+      row.remove();
+      [...clauses.children].forEach((child, index) => {
+        child.querySelector(".and").textContent = index ? "and" : "where";
+      });
+    });
+
+    row.append(and, tagSelect, valueSelect, remove);
+    clauses.appendChild(row);
+  }
+  document.getElementById("tga-add").addEventListener("click", addClause);
+  if (TAGS.length) { addClause(); }
+
+  function tile(label, value) {
+    return '<div class="tile"><div class="k">' + label + '</div><div class="v">' + value + "</div></div>";
+  }
+
+  function renderSlice(data) {
+    const target = document.getElementById("tga-slice");
+    let tiles = "";
+    if (data.kind === "person") {
+      tiles += tile("people", data.persons) + tile("images", data.images)
+        + tile("hit", data.hit) + tile("miss", data.miss)
+        + tile("false alarm", data.false_alarm)
+        + tile("correct reject", data.correct_reject)
+        + tile("F1", number(data.f1)) + tile("precision", number(data.precision))
+        + tile("recall", number(data.recall))
+        + tile("specificity", number(data.specificity))
+        + tile("accuracy", number(data.accuracy));
+    } else if (data.kind === "frame") {
+      tiles += tile("images", data.images) + tile("gt boxes", data.gt)
+        + tile("predictions", data.predictions)
+        + tile(AP_LABEL, number(data.map50)) + tile("mAP50-95", number(data.map50_95))
+        + tile("precision", number(data.precision)) + tile("recall", number(data.recall))
+        + tile("F1", number(data.f1));
+    } else {
+      tiles += tile("images", data.images) + tile("boxes", data.gt)
+        + tile("found", data.found) + tile("missed", data.missed)
+        + tile("recall", number(data.recall))
+        + tile("recall (mean IoU)", number(data.recall_50_95))
+        + tile("mean IoU", number(data.mean_iou))
+        + tile("mean conf", number(data.mean_score));
+    }
+
+    let classes = "<table><thead><tr><th class='rowlabel'>class</th>";
+    const perClass = data.per_class;
+    if (data.kind === "person") {
+      classes += "<th>people</th><th>labelled</th><th>hit</th><th>miss</th>"
+        + "<th>false alarm</th><th>correct reject</th><th>precision</th><th>recall</th>"
+        + "<th>F1</th><th>specificity</th></tr></thead><tbody>";
+      perClass.forEach(row => {
+        classes += "<tr><td class='rowlabel'>" + row.class_name + "</td><td>" + row.persons
+          + "</td><td>" + row.gt_yes + "</td><td>" + row.hit + "</td><td>" + row.miss
+          + "</td><td>" + row.false_alarm + "</td><td>" + row.correct_reject + "</td><td>"
+          + (row.has_predictions ? number(row.precision) : "—") + "</td><td>"
+          + (row.has_positives ? number(row.recall) : "—") + "</td><td>"
+          + (row.has_positives ? number(row.f1) : "—") + "</td><td>"
+          + number(row.specificity) + "</td></tr>";
+      });
+    } else if (data.kind === "frame") {
+      classes += "<th>gt</th><th>preds</th><th>" + AP_LABEL.slice(1) + "</th><th>AP50-95</th><th>precision</th>"
+        + "<th>recall</th><th>F1</th></tr></thead><tbody>";
+      perClass.forEach(row => {
+        classes += "<tr><td class='rowlabel'>" + row.class_name + "</td><td>" + row.gt
+          + "</td><td>" + row.predictions + "</td><td>" + number(row.ap50) + "</td><td>"
+          + number(row.ap50_95) + "</td><td>" + number(row.precision) + "</td><td>"
+          + number(row.recall) + "</td><td>" + number(row.f1) + "</td></tr>";
+      });
+    } else {
+      classes += "<th>boxes</th><th>found</th><th>missed</th><th>recall</th></tr></thead><tbody>";
+      perClass.forEach(row => {
+        classes += "<tr><td class='rowlabel'>" + row.class_name + "</td><td>" + row.gt
+          + "</td><td>" + row.found + "</td><td>" + row.missed + "</td><td>"
+          + number(row.recall) + "</td></tr>";
+      });
+    }
+    classes += "</tbody></table>";
+
+    const warning = (data.kind === "person" && data.small)
+      ? "<p class='note'>Fewer than 30 people in this slice — read these as an indication, not a measurement.</p>"
+      : ((data.kind === "box" && data.small)
+        ? "<p class='note'>Fewer than 30 boxes in this slice — read these as an indication, not a measurement.</p>"
+        : (data.kind === "frame" && data.gt < 30
+          ? "<p class='note'>Fewer than 30 ground-truth boxes in this slice — read these as an indication, not a measurement.</p>"
+          : ""));
+    const CAVEATS = {
+      box: "A box slice: no precision or mAP, because a false positive carries no tags to"
+        + " attribute it by.",
+      person: "A person slice: one yes/no per person per class, so a false positive has an"
+        + " owner and precision exists — but boxes sitting on nobody are outside it entirely."
+        + " See \u201cBoxes on nobody\u201d above for those.",
+    };
+    const caveat = CAVEATS[data.kind] ? "<p class='note'>" + CAVEATS[data.kind] + "</p>" : "";
+
+    target.innerHTML = '<div class="result"><div class="tiles">' + tiles + "</div>"
+      + warning + caveat + "<details><summary>per class</summary>" + classes + "</details></div>";
+  }
+
+  document.getElementById("tga-run").addEventListener("click", () => {
+    const pairs = [...clauses.children].map(row => {
+      const selects = row.querySelectorAll("select");
+      return [selects[0].value, selects[1].value];
+    });
+    const params = new URLSearchParams({ mode: "slice", clauses: JSON.stringify(pairs) });
+    document.getElementById("tga-slice").textContent = "Scoring…";
+    fetch(DATA_URL + "&" + params.toString())
+      .then(response => response.json())
+      .then(data => {
+        if (data.error) { document.getElementById("tga-slice").textContent = data.error; return; }
+        renderSlice(data);
+        const show = document.createElement("button");
+        show.type = "button";
+        show.className = "button";
+        show.textContent = "Show the images";
+        show.dataset.clauses = JSON.stringify(pairs);
+        document.getElementById("tga-slice").querySelector(".result").appendChild(show);
+      })
+      .catch(error => { document.getElementById("tga-slice").textContent = String(error); });
+  });
+})();
+</script>
+
+<script>
+// ------------------------------------------------------------------ charts
+// Every chart is fetched rather than embedded: the curves are numpy passes
+// over the match table (tag_curves), cheap per request but not free, so the
+// page paints first and fills its cards one request at a time behind it.
+(function () {
+  "use strict";
+  const barsNode = document.getElementById("tga-bars");
+  if (!barsNode || !window.TagCharts) { return; }
+  const C = window.TagCharts;
+  const DATA_URL = "{{ data_url|escapejs }}?{{ query|escapejs }}";
+  const VLM = {
+    url: "{{ vlm_url|escapejs }}?{{ query|escapejs }}",
+    models: JSON.parse(document.getElementById("tga-vlm-models").textContent),
+    modelsUrl: "{{ vlm_models_url|escapejs }}",
+    csrf: "{{ csrf_token|escapejs }}",
+  };
+  const BARS = Object.fromEntries(JSON.parse(barsNode.textContent).map(bar => [bar.name, bar]));
+  const IMAGE_URL = "{{ image_url|escapejs }}?{{ query|escapejs }}";
+  const LABELS = Object.fromEntries(JSON.parse(document.getElementById("tga-tags").textContent)
+    .map(tag => [tag.name, tag.label || tag.name]));
+  const members = window.TagMembers
+    ? window.TagMembers.create({ dataUrl: DATA_URL, imageUrl: IMAGE_URL, formatter: C.xFormatter,
+                                 vlm: {% if is_video %}null{% else %}Object.assign(VLM, { onChange: () => window.TagVlmFlags.refresh() }){% endif %} })
+    : null;
+
+  function get(params) {
+    return fetch(DATA_URL + "&" + new URLSearchParams(params).toString(), { credentials: "same-origin" })
+      .then(response => response.json())
+      .then(data => { if (data.error) { throw new Error(data.error); } return data; });
+  }
+
+  function clearStatus(plot) {
+    const node = plot && plot.querySelector(".tgc-status");
+    if (node) { node.remove(); }
+  }
+
+  function showStatus(plot, text) {
+    let node = plot.querySelector(".tgc-status");
+    if (!node) { node = document.createElement("div"); node.className = "tgc-status"; plot.appendChild(node); }
+    node.textContent = text;
+    const canvas = plot.querySelector("canvas");
+    if (canvas) { canvas.style.display = "none"; }
+  }
+
+  function fillSelect(select, metrics, preferred) {
+    select.innerHTML = "";
+    metrics.forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.appendChild(option);
+    });
+    if (preferred && metrics.some(([value]) => value === preferred)) { select.value = preferred; }
+  }
+
+  // One request at a time: each one re-joins the sidecars, and five at once
+  // would make the first chart wait for the last.
+  let queue = Promise.resolve();
+  function enqueue(task) { queue = queue.then(task, task); return queue; }
+
+  // ------------------------------------------------------- confidence panel
+  enqueue(() => get({ mode: "confidence" }).then(data => {
+    const lines = document.getElementById("tga-conf-lines");
+    clearStatus(lines.parentNode);
+    const mode = document.getElementById("tga-conf-mode");
+    C.confidenceLines(lines, data, mode.value);
+    mode.addEventListener("change", () => C.confidenceLines(lines, data, mode.value));
+    C.precisionRecall(document.getElementById("tga-conf-pr"), data);
+    C.scoreHistogram(document.getElementById("tga-conf-scores"), data);
+    C.iouHistogram(document.getElementById("tga-conf-iou-hist"), data);
+    document.getElementById("tga-conf-iou").textContent = C.fixed(data.iou, 2);
+    if (data.best) {
+      const at = data.thresholds.reduce((best, x, i) =>
+        Math.abs(x - data.score_threshold) < Math.abs(data.thresholds[best] - data.score_threshold) ? i : best, 0);
+      const here = data.overall.f1[at];
+      document.getElementById("tga-conf-sub").textContent =
+        "At the eval's threshold (" + C.fixed(data.score_threshold, 2) + ") F1 is " + C.fixed(here)
+        + "; it peaks at " + C.fixed(data.best.f1) + " at " + C.fixed(data.best.threshold, 2)
+        + " (precision " + C.fixed(data.best.precision) + ", recall " + C.fixed(data.best.recall) + ").";
+    }
+  }).catch(error => showStatus(document.getElementById("tga-conf-lines").parentNode, String(error.message || error))));
+
+  // ------------------------------------------------- partial detections
+  enqueue(() => get({ mode: "partials" }).then(data => {
+    const section = document.getElementById("tga-partials");
+    const missPlot = document.getElementById("tga-part-misses").parentNode;
+    if (!data.available) {
+      section.querySelector(".tgc-grid").style.display = "none";
+      section.querySelector(".tgc-controls").style.display = "none";
+      document.getElementById("tga-part-headline").textContent = data.detail;
+      return;
+    }
+    clearStatus(missPlot);
+    document.querySelectorAll(".tga-part-inside").forEach(node => { node.textContent = C.percent(data.part_inside); });
+    const select = document.getElementById("tga-part-class");
+    data.per_class.forEach(row => {
+      const option = document.createElement("option");
+      option.value = row.class_id;
+      option.textContent = row.class_name;
+      select.appendChild(option);
+    });
+    // One class on the eval: "all classes" would be the same thing twice.
+    if (data.per_class.length === 1) { select.value = String(data.per_class[0].class_id); }
+
+    const open = (anchor, key, row, label) => {
+      if (!members) { return; }
+      members.open(anchor, {
+        title: row.class_name + " · " + label + (key.startsWith("fp:") ? " (frames)" : ""),
+        params: { mode: "members", partials: key, "class": row.class_id },
+      });
+    };
+    C.causeBars(document.getElementById("tga-part-misses"), data, "miss",
+      (key, row, label) => open(missPlot, key, row, label));
+    const fpCanvas = document.getElementById("tga-part-fps");
+    C.causeBars(fpCanvas, data, "fp", (key, row, label) => open(fpCanvas.parentNode, key, row, label));
+    if (data.overall.fp_unplaced) {
+      document.getElementById("tga-part-fps-note").textContent = data.overall.fp_unplaced
+        + " false positive(s) have no box stored in the match table and are left out.";
+    }
+
+    // Detections at a chosen match IoU: every step was scored server-side,
+    // so the slider only redraws.
+    const byIou = data.by_iou;
+    const slider = document.getElementById("tga-part-iou");
+    const confSlider = document.getElementById("tga-part-conf");
+    const iouCanvas = document.getElementById("tga-part-iou-bars");
+    slider.max = String(byIou.thresholds.length - 1);
+    slider.value = String(byIou.thresholds.findIndex(x => Math.abs(x - byIou.primary) < 1e-6));
+    confSlider.max = String(byIou.cuts.length - 1);
+    confSlider.value = String(byIou.cuts.findIndex(x => Math.abs(x - byIou.cut) < 1e-6));
+    const drawIou = () => {
+      const step = Number(slider.value);
+      const cutStep = Number(confSlider.value);
+      const iou = byIou.thresholds[step];
+      const cut = byIou.cuts[cutStep];
+      document.getElementById("tga-part-iou-value").textContent = C.fixed(iou, 2)
+        + (Math.abs(iou - byIou.primary) < 1e-6 ? " (eval's)" : "");
+      document.getElementById("tga-part-conf-value").textContent = C.fixed(cut, 2)
+        + (Math.abs(cut - byIou.cut) < 1e-6 ? " (eval's)" : "");
+      C.detectionBars(iouCanvas, byIou, cutStep, step, (key, row, label) => {
+        if (!members) { return; }
+        members.open(iouCanvas.parentNode, {
+          title: row.class_name + " · " + label + " at IoU ≥ " + C.fixed(iou, 2)
+            + ", confidence ≥ " + C.fixed(cut, 2) + " (frames)",
+          params: { mode: "members", partials: key, "class": row.class_id, iou: iou },
+          threshold: cut,
+        });
+      });
+      document.getElementById("tga-part-iou-note").innerHTML = byIou.per_class.filter(row => row.gt)
+        .map(row => {
+          const total = byIou.causes.reduce((sum, cause) => sum + row.counts[cause][cutStep][step], 0)
+            + row.unplaced[cutStep][step];
+          const precision = total ? row.counts.match[cutStep][step] / total : null;
+          return "<b>" + row.class_name + "</b>: precision " + C.fixed(precision)
+            + ", recall " + C.fixed(row.recall[cutStep][step]);
+        }).join(" · ") + " at this IoU and confidence.";
+    };
+    drawIou();
+    slider.addEventListener("input", drawIou);
+    confSlider.addEventListener("input", drawIou);
+
+    const draw = () => {
+      const entry = select.value === "" ? data.overall
+        : data.per_class.find(row => String(row.class_id) === select.value);
+      const missed = Object.values(entry.missed).reduce((a, b) => a + b, 0);
+      const pieces = entry.false_positives.part_of_missed + entry.false_positives.part_of_found;
+      const fps = Object.values(entry.false_positives).reduce((a, b) => a + b, 0);
+      const tile = (k, v) => '<div><div class="k">' + k + '</div><div class="v">' + v + "</div></div>";
+      document.getElementById("tga-part-headline").innerHTML = [
+        tile("missed boxes", missed),
+        tile("of which partial", entry.missed.partial + (missed ? " (" + C.percent(entry.missed.partial / missed) + ")" : "")),
+        tile("recall", C.fixed(entry.recall.value)),
+        tile("recall if pieces counted", C.fixed(entry.recall_with_partial.value)),
+        tile("false positives that are pieces", pieces + (fps ? " (" + C.percent(pieces / fps) + ")" : "")),
+        tile("median found-box area ratio", entry.ratio.found.median === null ? "—"
+          : "×" + C.fixed(entry.ratio.found.median, 2)),
+      ].join("");
+      C.ratioHistogram(document.getElementById("tga-part-ratio"), entry, data.ratio_edges);
+      const sizePlot = document.getElementById("tga-part-size").parentNode;
+      if (data.size && entry.by_size && entry.by_size.points.length) {
+        clearStatus(sizePlot);
+        sizePlot.querySelector("canvas").style.display = "";
+        C.partialBySize(document.getElementById("tga-part-size"), entry, data.size);
+      } else {
+        showStatus(sizePlot, data.size ? "No sized boxes in this class."
+          : "Box size is not available on this eval.");
+      }
+    };
+    draw();
+    select.addEventListener("change", draw);
+  }).catch(error => showStatus(document.getElementById("tga-part-misses").parentNode,
+    String(error.message || error))));
+
+  // ------------------------------------------------------- measured tags
+  function caption(curve, metric, population) {
+    const label = Object.fromEntries(curve.metrics)[metric];
+    const format = C.xFormatter(curve);
+    const points = curve.points.filter(p => p[metric] && p[metric].value !== null);
+    const parts = [];
+    if (curve.mode === "bins") {
+      parts.push("The " + curve.measured + " measured " + population + " are cut into <b>" + curve.bins
+        + " bins of about " + curve.bin_size + "</b>; each point is one bin, placed at its median.");
+    } else if (curve.mode === "discrete") {
+      parts.push("Few distinct values, so <b>one point per value</b>.");
+    }
+    if (points.length > 1) {
+      const low = points.reduce((a, b) => (b[metric].value < a[metric].value ? b : a));
+      const high = points.reduce((a, b) => (b[metric].value > a[metric].value ? b : a));
+      parts.push("Lowest " + label + " <b>" + C.fixed(low[metric].value) + "</b> at " + format(low.x)
+        + ", highest <b>" + C.fixed(high[metric].value) + "</b> at " + format(high.x) + ".");
+    }
+    if (metric === "recall" && curve.companion) {
+      parts.push(curve.companion.available
+        ? "Orange: precision of the model's own boxes by <em>their</em> size &mdash; a false positive has no labelled size, but it has its own."
+        : curve.companion.detail);
+    }
+    if (curve.distribution && curve.distribution.excluded) {
+      parts.push(curve.distribution.excluded + " zero-size entries are off the log axis.");
+    }
+    return parts.join(" ");
+  }
+
+  document.querySelectorAll("[data-curve]").forEach(card => {
+    const name = card.dataset.curve;
+    const population = card.dataset.population;
+    const plots = card.querySelectorAll(":scope > .tgc-plot, :scope > .tgc-hist");
+    const canvas = plots[0].querySelector("canvas");
+    const hist = plots[1].querySelector("canvas");
+    const select = card.querySelector(".tgc-metric");
+    const text = card.querySelector(":scope > .tgc-caption");
+    enqueue(() => get({ mode: "curve", tag: name }).then(curve => {
+      clearStatus(plots[0]);
+      fillSelect(select, curve.metrics);
+      // A point and a bar both open the same panel under the caption, and
+      // shade their range on both charts so the two read as one selection.
+      const format = C.xFormatter(curve);
+      const pick = (which, picked) => {
+        if (!members) { return; }
+        C.highlight([canvas, hist], picked.lo, picked.hi);
+        const range = picked.lo === picked.hi ? format(picked.lo)
+          : format(picked.lo) + "–" + format(picked.hi);
+        members.open(text, {
+          title: curve.label + " " + range + (which === "point" ? " (curve point)" : ""),
+          params: Object.assign({ mode: "members", tag: name }, { [which]: picked[which] }),
+          onClose: () => C.highlight([canvas, hist], null),
+        });
+      };
+      const draw = () => {
+        C.measureCurve(canvas, curve, select.value, population, picked => pick("point", picked));
+        text.innerHTML = caption(curve, select.value, population)
+          + (members ? " Click a point or a bar to see what is in it." : "");
+      };
+      draw();
+      C.measureHistogram(hist, curve, picked => pick("bar", picked));
+      select.addEventListener("change", draw);
+    }).catch(error => showStatus(plots[0], String(error.message || error))));
+
+    const shape = card.querySelector(".tgc-shape");
+    if (shape) {
+      const plot = shape.querySelector(".tgc-plot");
+      enqueue(() => get({ mode: "box_shape" }).then(data => {
+        clearStatus(plot);
+        C.boxShape(plot.querySelector("canvas"), data);
+        const missed = data.total - data.found;
+        shape.querySelector(".tgc-caption").innerHTML =
+          "One dot per labelled box: <b>" + data.found + " found</b>, <b>" + missed + " missed</b>"
+          + " (IoU ≥ " + C.fixed(data.iou, 2) + ", confidence ≥ " + C.fixed(data.score_cut, 2) + ")."
+          + (data.shown < data.total ? " A fixed sample of " + data.shown + " of " + data.total + " is drawn." : "")
+          + " Above the dashed line a box is taller than wide, below it wider than tall.";
+      }).catch(error => showStatus(plot, String(error.message || error))));
+    }
+  });
+
+  // ------------------------------------------------- table rows and cells
+  // Every slice table -- a card's breakdown, the scorecard, a cross-tab cell,
+  // the custom slice -- names its population as tag/value clauses, which the
+  // server resolves exactly as it did to score that row.
+  let selected = null;
+  document.addEventListener("click", event => {
+    if (!members) { return; }
+    const target = event.target.closest("[data-members], [data-clauses], tr[data-value]");
+    if (!target || target.closest(".tgm-panel")) { return; }
+    const holder = target.closest("[data-threshold]");
+    const mark = () => {
+      if (selected) { selected.classList.remove("tgm-selected"); }
+      selected = target;
+      target.classList.add("tgm-selected");
+    };
+    const unmark = () => { target.classList.remove("tgm-selected"); if (selected === target) { selected = null; } };
+    // People and Boxes-on-nobody cells are not tag slices: they carry their
+    // own selector (an outcome or group, and a class) instead of clauses.
+    if (target.dataset.members) {
+      mark();
+      members.open(target.closest("table, .tiles") || target, {
+        title: target.dataset.title || "",
+        params: Object.assign({ mode: "members" }, JSON.parse(target.dataset.members)),
+        onClose: unmark,
+      });
+      return;
+    }
+    let clauses;
+    if (target.dataset.clauses) {
+      clauses = JSON.parse(target.dataset.clauses);
+    } else {
+      // A scorecard row names its own tag; a breakdown row's is on its table.
+      const table = target.closest("table");
+      const tag = target.dataset.tag || (table && table.dataset.tag);
+      if (!tag) { return; }
+      clauses = [[tag, target.dataset.value]];
+    }
+    mark();
+    members.open(target.closest("table") || target, {
+      title: clauses.map(([tag, value]) => (LABELS[tag] || tag) + " = " + value).join(" and "),
+      params: { mode: "members", clauses: JSON.stringify(clauses) },
+      threshold: holder ? holder.dataset.threshold : undefined,
+      onClose: unmark,
+    });
+  });
+
+  // --------------------------------------------------------- named tags
+  document.querySelectorAll("[data-bars]").forEach(card => {
+    const bar = BARS[card.dataset.bars];
+    if (!bar) { return; }
+    const select = card.querySelector(".tgc-metric");
+    const canvas = card.querySelector(".tgc-plot canvas");
+    fillSelect(select, bar.metrics, bar.headline);
+    // A bar is one value of the tag: the same slice its table row names.
+    const pickValue = row => {
+      if (!members) { return; }
+      members.open(canvas.parentNode, {
+        title: (LABELS[bar.name] || bar.label || bar.name) + " = " + row.value,
+        params: { mode: "members", clauses: JSON.stringify([[bar.name, row.value]]) },
+      });
+    };
+    const draw = () => C.tagBars(canvas, bar, select.value, pickValue);
+    draw();
+    select.addEventListener("change", draw);
+
+    const sweep = card.querySelector(".tgc-sweep");
+    let loaded = false;
+    sweep.addEventListener("toggle", () => {
+      if (!sweep.open || loaded) { return; }
+      loaded = true;
+      const plot = sweep.querySelector(".tgc-plot");
+      const sweepSelect = sweep.querySelector(".tgc-sweep-metric");
+      plot.querySelector(".tgc-status").textContent = "Sweeping…";
+      enqueue(() => get({ mode: "value_curves", tag: bar.name }).then(data => {
+        clearStatus(plot);
+        fillSelect(sweepSelect, data.metrics);
+        const drawSweep = () => C.valueCurves(plot.querySelector("canvas"), data, sweepSelect.value);
+        drawSweep();
+        sweepSelect.addEventListener("change", drawSweep);
+        if (data.truncated) {
+          const note = document.createElement("p");
+          note.className = "tgc-caption";
+          note.textContent = "Showing the eight largest values.";
+          sweep.appendChild(note);
+        }
+      }).catch(error => showStatus(plot, String(error.message || error))));
+    });
+  });
+})();
+</script>
+{% endblock %}

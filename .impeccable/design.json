@@ -1,0 +1,537 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-02T11:37:33.987809+00:00",
+  "title": "Design System: Chachkalica Console",
+  "extensions": {
+    "colorMeta": {
+      "graphite-950": {
+        "role": "neutral",
+        "displayName": "Graphite Ground",
+        "canonical": "oklch(0.2 0.006 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-900": {
+        "role": "neutral",
+        "displayName": "Graphite Panel",
+        "canonical": "oklch(0.23 0.007 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-850": {
+        "role": "neutral",
+        "displayName": "Graphite Raised",
+        "canonical": "oklch(0.26 0.008 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-800": {
+        "role": "neutral",
+        "displayName": "Graphite Seam",
+        "canonical": "oklch(0.295 0.009 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-700": {
+        "role": "neutral",
+        "displayName": "Graphite Input",
+        "canonical": "oklch(0.355 0.01 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-600": {
+        "role": "neutral",
+        "displayName": "Graphite Idle",
+        "canonical": "oklch(0.47 0.012 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-400": {
+        "role": "neutral",
+        "displayName": "Graphite Mute",
+        "canonical": "oklch(0.72 0.012 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-200": {
+        "role": "neutral",
+        "displayName": "Graphite Soft",
+        "canonical": "oklch(0.86 0.008 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "graphite-50": {
+        "role": "neutral",
+        "displayName": "Graphite Paper",
+        "canonical": "oklch(0.955 0.005 150)",
+        "tonalRamp": [
+          "oklch(0.2 0.006 150)",
+          "oklch(0.23 0.007 150)",
+          "oklch(0.26 0.008 150)",
+          "oklch(0.295 0.009 150)",
+          "oklch(0.47 0.012 150)",
+          "oklch(0.72 0.012 150)",
+          "oklch(0.86 0.008 150)",
+          "oklch(0.955 0.005 150)"
+        ]
+      },
+      "fluoro": {
+        "role": "primary",
+        "displayName": "Vest Fluoro",
+        "canonical": "oklch(0.9 0.21 124)",
+        "tonalRamp": [
+          "oklch(0.15 0.032 124)",
+          "oklch(0.26 0.032 124)",
+          "oklch(0.38 0.035 124)",
+          "oklch(0.49 0.073 124)",
+          "oklch(0.61 0.112 124)",
+          "oklch(0.72 0.150 124)",
+          "oklch(0.84 0.188 124)",
+          "oklch(0.95 0.193 124)"
+        ]
+      },
+      "fluoro-ink": {
+        "role": "primary",
+        "displayName": "Vest Ink",
+        "canonical": "oklch(0.2 0.04 125)",
+        "tonalRamp": [
+          "oklch(0.15 0.037 125)",
+          "oklch(0.26 0.036 125)",
+          "oklch(0.38 0.029 125)",
+          "oklch(0.49 0.021 125)",
+          "oklch(0.61 0.014 125)",
+          "oklch(0.72 0.007 125)",
+          "oklch(0.84 0.006 125)",
+          "oklch(0.95 0.006 125)"
+        ]
+      },
+      "fluoro-ink-soft": {
+        "role": "primary",
+        "displayName": "Faded Vest Ink",
+        "canonical": "oklch(0.32 0.06 125)",
+        "tonalRamp": [
+          "oklch(0.15 0.044 125)",
+          "oklch(0.26 0.055 125)",
+          "oklch(0.38 0.054 125)",
+          "oklch(0.49 0.043 125)",
+          "oklch(0.61 0.032 125)",
+          "oklch(0.72 0.021 125)",
+          "oklch(0.84 0.010 125)",
+          "oklch(0.95 0.009 125)"
+        ]
+      },
+      "tape": {
+        "role": "secondary",
+        "displayName": "Reflective Tape",
+        "canonical": "oklch(0.87 0.004 160)",
+        "tonalRamp": [
+          "oklch(0.15 0.001 160)",
+          "oklch(0.26 0.001 160)",
+          "oklch(0.38 0.001 160)",
+          "oklch(0.49 0.002 160)",
+          "oklch(0.61 0.002 160)",
+          "oklch(0.72 0.003 160)",
+          "oklch(0.84 0.004 160)",
+          "oklch(0.95 0.003 160)"
+        ]
+      },
+      "state-ok": {
+        "role": "state",
+        "displayName": "OK Green",
+        "canonical": "oklch(0.76 0.15 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.022 155)",
+          "oklch(0.26 0.031 155)",
+          "oklch(0.38 0.058 155)",
+          "oklch(0.49 0.086 155)",
+          "oklch(0.61 0.113 155)",
+          "oklch(0.72 0.141 155)",
+          "oklch(0.84 0.132 155)",
+          "oklch(0.95 0.104 155)"
+        ]
+      },
+      "state-wait": {
+        "role": "state",
+        "displayName": "Waiting Grey",
+        "canonical": "oklch(0.72 0.02 150)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 150)",
+          "oklch(0.26 0.005 150)",
+          "oklch(0.38 0.009 150)",
+          "oklch(0.49 0.013 150)",
+          "oklch(0.61 0.016 150)",
+          "oklch(0.72 0.020 150)",
+          "oklch(0.84 0.016 150)",
+          "oklch(0.95 0.013 150)"
+        ]
+      },
+      "state-warn": {
+        "role": "state",
+        "displayName": "Paused Amber",
+        "canonical": "oklch(0.82 0.15 78)",
+        "tonalRamp": [
+          "oklch(0.15 0.022 78)",
+          "oklch(0.26 0.022 78)",
+          "oklch(0.38 0.044 78)",
+          "oklch(0.49 0.071 78)",
+          "oklch(0.61 0.099 78)",
+          "oklch(0.72 0.126 78)",
+          "oklch(0.84 0.146 78)",
+          "oklch(0.95 0.119 78)"
+        ]
+      },
+      "state-err": {
+        "role": "state",
+        "displayName": "Hi-Vis Orange",
+        "canonical": "oklch(0.7 0.19 38)",
+        "tonalRamp": [
+          "oklch(0.15 0.028 38)",
+          "oklch(0.26 0.058 38)",
+          "oklch(0.38 0.092 38)",
+          "oklch(0.49 0.127 38)",
+          "oklch(0.61 0.162 38)",
+          "oklch(0.72 0.183 38)",
+          "oklch(0.84 0.149 38)",
+          "oklch(0.95 0.114 38)"
+        ]
+      },
+      "chart-2": {
+        "role": "data",
+        "displayName": "Series Cyan",
+        "canonical": "oklch(0.78 0.12 220)",
+        "tonalRamp": [
+          "oklch(0.15 0.018 220)",
+          "oklch(0.26 0.021 220)",
+          "oklch(0.38 0.043 220)",
+          "oklch(0.49 0.065 220)",
+          "oklch(0.61 0.087 220)",
+          "oklch(0.72 0.109 220)",
+          "oklch(0.84 0.109 220)",
+          "oklch(0.95 0.087 220)"
+        ]
+      },
+      "chart-3": {
+        "role": "data",
+        "displayName": "Series Orange",
+        "canonical": "oklch(0.74 0.17 50)",
+        "tonalRamp": [
+          "oklch(0.15 0.026 50)",
+          "oklch(0.26 0.041 50)",
+          "oklch(0.38 0.072 50)",
+          "oklch(0.49 0.103 50)",
+          "oklch(0.61 0.134 50)",
+          "oklch(0.72 0.165 50)",
+          "oklch(0.84 0.144 50)",
+          "oklch(0.95 0.113 50)"
+        ]
+      },
+      "chart-4": {
+        "role": "data",
+        "displayName": "Series Violet",
+        "canonical": "oklch(0.72 0.14 300)",
+        "tonalRamp": [
+          "oklch(0.15 0.021 300)",
+          "oklch(0.26 0.038 300)",
+          "oklch(0.38 0.064 300)",
+          "oklch(0.49 0.089 300)",
+          "oklch(0.61 0.115 300)",
+          "oklch(0.72 0.140 300)",
+          "oklch(0.84 0.114 300)",
+          "oklch(0.95 0.088 300)"
+        ]
+      },
+      "chart-5": {
+        "role": "data",
+        "displayName": "Series Green",
+        "canonical": "oklch(0.74 0.15 160)",
+        "tonalRamp": [
+          "oklch(0.15 0.022 160)",
+          "oklch(0.26 0.036 160)",
+          "oklch(0.38 0.063 160)",
+          "oklch(0.49 0.091 160)",
+          "oklch(0.61 0.118 160)",
+          "oklch(0.72 0.146 160)",
+          "oklch(0.84 0.127 160)",
+          "oklch(0.95 0.100 160)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in the page header, one per page."
+      },
+      "title": {
+        "displayName": "Section Title",
+        "purpose": "Caps section headings, optionally with a mono count."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Top-bar area links."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Cells, rows, sub-nav, prose. Root is 14px."
+      },
+      "label": {
+        "displayName": "Data Label",
+        "purpose": "Caps labels attached to data: kind columns, stat labels, nav group headings, guide bar."
+      },
+      "column-head": {
+        "displayName": "Column Head",
+        "purpose": "Table headers in graphite-400."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Every number: metrics, counts, ids, durations, paths."
+      },
+      "figure-stat": {
+        "displayName": "Stat Figure",
+        "purpose": "Metric strip readouts (20px); epoch counter in the band steps to 22px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tape-hairlines",
+        "value": "0 -2px 0 var(--fluoro), 0 2px 0 var(--fluoro)",
+        "purpose": "Fluoro hairlines flanking the reflective band. The only structural shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "band-catch",
+        "value": "900ms cubic-bezier(0.2, 0.7, 0.2, 1) 1",
+        "purpose": "One-shot light sweep across the banded thing when its state changes. The single motion moment; off under reduced motion."
+      },
+      {
+        "name": "pulse-run",
+        "value": "1.6s ease-in-out infinite (opacity 1 to 0.35)",
+        "purpose": "Running-state dots. Off under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ],
+    "deferred": [
+      {
+        "name": "confidence-dot-ramp",
+        "purpose": "Confidence drawn as a fixed dot-diameter ramp in image viewers when rebuilt. Not in the build; no tokens yet."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Reflective Band Panel",
+      "kind": "custom",
+      "refersTo": "band-panel",
+      "description": "The one watched thing: flat matte tape with fluoro hairlines; light catches it once on state change.",
+      "html": "<div class=\"ds-band ds-band-panel ds-catch\"><div><div class=\"ds-band-lbl\">Epoch</div><div class=\"ds-band-fig\">17<span>/24</span></div></div><div><div class=\"ds-band-lbl\">Elapsed</div><div class=\"ds-band-val\">2d 22h</div></div><div class=\"ds-band-prog\"><i style=\"width:70%\"></i></div></div>",
+      "css": ".ds-band{position:relative;background:var(--tape,oklch(0.87 0.004 160));color:var(--graphite-950,oklch(0.2 0.006 150));box-shadow:0 -2px 0 var(--fluoro,oklch(0.9 0.21 124)),0 2px 0 var(--fluoro,oklch(0.9 0.21 124));}.ds-band-panel{display:flex;gap:32px;align-items:center;padding:12px 16px;border-radius:0.375rem;overflow:hidden;font-family:'Barlow',sans-serif;}.ds-band-lbl{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;font-size:12px;font-weight:700;letter-spacing:0.06em;color:var(--graphite-800,oklch(0.295 0.009 150));}.ds-band-fig{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;font-size:22px;font-weight:500;line-height:1.2;}.ds-band-fig span{color:var(--graphite-700,oklch(0.355 0.01 150));}.ds-band-val{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;font-size:15px;}.ds-band-prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:color-mix(in oklch,var(--graphite-950,oklch(0.2 0.006 150)) 20%,transparent);}.ds-band-prog i{display:block;height:100%;background:var(--graphite-950,oklch(0.2 0.006 150));}.ds-catch::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,oklch(1 0 0 / 0.75) 50%,transparent 70%);background-size:250% 100%;background-position:120% 0;animation:ds-catch 900ms cubic-bezier(0.2,0.7,0.2,1) 1;}@keyframes ds-catch{to{background-position:-30% 0;}}@media (prefers-reduced-motion:reduce){.ds-catch::after{animation:none;}}"
+    },
+    {
+      "name": "Job Chip",
+      "kind": "chip",
+      "refersTo": "job-chip",
+      "description": "Live job in the ACTIVE strip; the watched one wears the band.",
+      "html": "<div class=\"ds-chips\"><a href=\"#\" class=\"ds-chip ds-band\"><i class=\"ds-dot ds-dot-on\"></i><b>Training</b>Run #35<span class=\"ds-pct\">58%</span></a><a href=\"#\" class=\"ds-chip\"><i class=\"ds-dot ds-run\"></i><b>Measure</b>test_testset<span class=\"ds-pct\">58%</span><span class=\"ds-cprog\"><i style=\"width:58%\"></i></span></a></div>",
+      "css": ".ds-band{position:relative;background:var(--tape,oklch(0.87 0.004 160));color:var(--graphite-950,oklch(0.2 0.006 150));box-shadow:0 -2px 0 var(--fluoro,oklch(0.9 0.21 124)),0 2px 0 var(--fluoro,oklch(0.9 0.21 124));}.ds-chips{display:flex;gap:6px;padding:6px;background:var(--graphite-900,oklch(0.23 0.007 150));}.ds-chip{position:relative;display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;border-radius:3px;overflow:hidden;font:12.5px 'Barlow',sans-serif;color:var(--graphite-200,oklch(0.86 0.008 150));background:var(--graphite-850,oklch(0.26 0.008 150));text-decoration:none;}.ds-chip:not(.ds-band):hover{background:var(--graphite-800,oklch(0.295 0.009 150));}.ds-chip:focus-visible{outline:2px solid var(--fluoro,oklch(0.9 0.21 124));}.ds-chip.ds-band{background:var(--tape,oklch(0.87 0.004 160));color:var(--graphite-950,oklch(0.2 0.006 150));font-weight:500;}.ds-chip b{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;font-size:11px;font-weight:700;letter-spacing:0.06em;color:var(--graphite-400,oklch(0.72 0.012 150));}.ds-chip.ds-band b{color:var(--graphite-800,oklch(0.295 0.009 150));}.ds-pct{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;font-size:11.5px;opacity:.8;}.ds-dot{width:6px;height:6px;border-radius:50%;background:var(--fluoro,oklch(0.9 0.21 124));}.ds-dot-on{background:var(--graphite-950,oklch(0.2 0.006 150));}.ds-run{animation:ds-pulse 1.6s ease-in-out infinite;}@keyframes ds-pulse{50%{opacity:.35;}}.ds-cprog{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--graphite-700,oklch(0.355 0.01 150));}.ds-cprog i{display:block;height:100%;background:var(--fluoro,oklch(0.9 0.21 124));}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "The vest: fluoro shell with ink caps nav and an inverted project switcher.",
+      "html": "<header class=\"ds-top\"><span class=\"ds-wm\">Chachkalica</span><nav><a href=\"#\" class=\"on\">Overview</a><a href=\"#\">Training</a><a href=\"#\">Evals</a></nav><button class=\"ds-proj\">All projects</button></header>",
+      "css": ".ds-top{display:flex;align-items:stretch;height:48px;padding:0 16px;gap:4px;background:var(--fluoro,oklch(0.9 0.21 124));color:var(--fluoro-ink,oklch(0.2 0.04 125));}.ds-wm{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;display:flex;align-items:center;font-weight:700;font-size:17px;letter-spacing:0.02em;padding-right:16px;}.ds-top nav{display:flex;}.ds-top nav a{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;position:relative;display:flex;align-items:center;padding:0 12px;font-size:14px;font-weight:600;letter-spacing:0.03em;color:var(--fluoro-ink-soft,oklch(0.32 0.06 125));text-decoration:none;}.ds-top nav a:hover,.ds-top nav a.on{color:var(--fluoro-ink,oklch(0.2 0.04 125));}.ds-top nav a.on::after{content:'';position:absolute;left:8px;right:8px;bottom:0;height:3px;background:var(--fluoro-ink,oklch(0.2 0.04 125));}.ds-top nav a:focus-visible{outline:2px solid var(--fluoro-ink,oklch(0.2 0.04 125));outline-offset:-4px;}.ds-proj{margin-left:auto;align-self:center;height:32px;padding:0 10px;border:0;border-radius:0.375rem;background:var(--fluoro-ink,oklch(0.2 0.04 125));color:var(--fluoro,oklch(0.9 0.21 124));font:500 13px 'Barlow',sans-serif;}.ds-proj:hover{background:color-mix(in oklch,var(--fluoro-ink,oklch(0.2 0.04 125)) 90%,transparent);}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The page's primary action, right end of the header.",
+      "html": "<button class=\"ds-btn\">Actions</button>",
+      "css": ".ds-btn{height:32px;padding:0 12px;border:0;border-radius:0.375rem;background:var(--fluoro,oklch(0.9 0.21 124));color:var(--fluoro-ink,oklch(0.2 0.04 125));font:500 14px 'Barlow',sans-serif;transition:all .15s;}.ds-btn:hover{background:color-mix(in oklch,var(--fluoro,oklch(0.9 0.21 124)) 90%,transparent);}.ds-btn:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in oklch,var(--fluoro,oklch(0.9 0.21 124)) 50%,transparent);}"
+    },
+    {
+      "name": "Outline Filter Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Table filters; an active filter turns fluoro.",
+      "html": "<button class=\"ds-btn-o\">Status</button> <button class=\"ds-btn-o on\">Status: running</button>",
+      "css": ".ds-btn-o{height:32px;padding:0 10px;border:1px solid var(--graphite-700,oklch(0.355 0.01 150));border-radius:0.375rem;background:color-mix(in oklch,var(--graphite-700,oklch(0.355 0.01 150)) 30%,transparent);color:var(--graphite-50,oklch(0.955 0.005 150));font:500 14px 'Barlow',sans-serif;}.ds-btn-o:hover{background:color-mix(in oklch,var(--graphite-700,oklch(0.355 0.01 150)) 50%,transparent);}.ds-btn-o.on{border-color:color-mix(in oklch,var(--fluoro,oklch(0.9 0.21 124)) 60%,transparent);color:var(--fluoro,oklch(0.9 0.21 124));}.ds-btn-o:focus-visible{outline:none;border-color:var(--fluoro,oklch(0.9 0.21 124));box-shadow:0 0 0 3px color-mix(in oklch,var(--fluoro,oklch(0.9 0.21 124)) 50%,transparent);}"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Toolbar search field.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search runs\">",
+      "css": ".ds-input{height:32px;width:256px;padding:4px 12px;border:1px solid var(--graphite-700,oklch(0.355 0.01 150));border-radius:0.375rem;background:color-mix(in oklch,var(--graphite-700,oklch(0.355 0.01 150)) 30%,transparent);color:var(--graphite-50,oklch(0.955 0.005 150));font:14px 'Barlow',sans-serif;outline:none;}.ds-input::placeholder{color:var(--graphite-400,oklch(0.72 0.012 150));}.ds-input:focus-visible{border-color:var(--fluoro,oklch(0.9 0.21 124));box-shadow:0 0 0 3px color-mix(in oklch,var(--fluoro,oklch(0.9 0.21 124)) 50%,transparent);}"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Caps state label with dot; running pulses.",
+      "html": "<span class=\"ds-st ok\"><i></i>ok</span> <span class=\"ds-st run\"><i></i>running</span> <span class=\"ds-st warn\"><i></i>paused</span> <span class=\"ds-st err\"><i></i>error</span>",
+      "css": ".ds-st{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;letter-spacing:0.04em;margin-right:12px;}.ds-st i{width:8px;height:8px;border-radius:50%;background:currentColor;}.ds-st.ok{color:var(--state-ok,oklch(0.76 0.15 155));}.ds-st.run{color:var(--fluoro,oklch(0.9 0.21 124));}.ds-st.run i{animation:ds-p 1.6s ease-in-out infinite;}@keyframes ds-p{50%{opacity:.35;}}.ds-st.warn{color:var(--state-warn,oklch(0.82 0.15 78));}.ds-st.err{color:var(--state-err,oklch(0.7 0.19 38));}@media (prefers-reduced-motion:reduce){.ds-st.run i{animation:none;}}"
+    },
+    {
+      "name": "Guide-Word Table",
+      "kind": "custom",
+      "refersTo": "table-guide-bar",
+      "description": "Dense table with a guide bar naming the first and last row in view; last-opened row wears the edge tape.",
+      "html": "<div class=\"ds-tw\"><div class=\"ds-guide\"><b>Runs</b><span>Run #412 – Run #460</span><span class=\"n\">1,284</span></div><table class=\"ds-t\"><thead><tr><th>Name</th><th class=\"r\">mAP50</th></tr></thead><tbody><tr class=\"ds-open\"><td>Run #412</td><td class=\"r\">0.824</td></tr><tr><td>Run #413</td><td class=\"r\">0.631</td></tr></tbody></table></div>",
+      "css": ".ds-tw{border:1px solid var(--graphite-800,oklch(0.295 0.009 150));border-radius:0.375rem;overflow:hidden;font:13.5px 'Barlow',sans-serif;color:var(--graphite-50,oklch(0.955 0.005 150));}.ds-guide{display:flex;gap:8px;padding:6px 12px;background:var(--graphite-900,oklch(0.23 0.007 150));color:var(--graphite-400,oklch(0.72 0.012 150));font-size:12px;border-bottom:1px solid var(--graphite-800,oklch(0.295 0.009 150));}.ds-guide b{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;font-weight:700;letter-spacing:0.06em;}.ds-guide span{color:var(--graphite-200,oklch(0.86 0.008 150));}.ds-guide .n{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;margin-left:auto;color:var(--graphite-400,oklch(0.72 0.012 150));}.ds-t{width:100%;border-collapse:collapse;}.ds-t th{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;text-align:left;padding:8px 12px;background:var(--graphite-900,oklch(0.23 0.007 150));color:var(--graphite-400,oklch(0.72 0.012 150));font-size:12.5px;font-weight:600;letter-spacing:0.04em;border-bottom:1px solid var(--graphite-800,oklch(0.295 0.009 150));}.ds-t td{padding:8px 12px;border-bottom:1px solid var(--graphite-850,oklch(0.26 0.008 150));}.ds-t .r{text-align:right;}.ds-t td.r{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;}.ds-t tbody tr:hover{background:var(--graphite-900,oklch(0.23 0.007 150));cursor:pointer;}.ds-open{background:var(--graphite-850,oklch(0.26 0.008 150));}.ds-open td:first-child{position:relative;}.ds-open td:first-child::before{content:'';position:absolute;top:0;bottom:0;left:0;width:4px;background:linear-gradient(90deg,var(--fluoro,oklch(0.9 0.21 124)) 0 1px,var(--tape,oklch(0.87 0.004 160)) 1px 3px,var(--fluoro,oklch(0.9 0.21 124)) 3px 4px);}"
+    },
+    {
+      "name": "Metric Strip",
+      "kind": "custom",
+      "refersTo": "metric-strip-cell",
+      "description": "Instrument readouts divided by 1px seams, not cards.",
+      "html": "<dl class=\"ds-ms\"><div><dt>mAP50</dt><dd>0.822<span class=\"dn\">&#9660;0.002</span></dd></div><div><dt>Precision</dt><dd>0.535<span class=\"up\">&#9650;0.004</span></dd></div></dl>",
+      "css": ".ds-ms{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;margin:0;border:1px solid var(--graphite-800,oklch(0.295 0.009 150));border-radius:0.375rem;overflow:hidden;background:var(--graphite-800,oklch(0.295 0.009 150));}.ds-ms div{background:var(--graphite-900,oklch(0.23 0.007 150));padding:12px 16px;}.ds-ms dt{font-family:'Barlow Semi Condensed','Barlow',sans-serif;text-transform:uppercase;font-size:12px;font-weight:700;letter-spacing:0.06em;color:var(--graphite-400,oklch(0.72 0.012 150));}.ds-ms dd{margin:2px 0 0;display:flex;align-items:baseline;gap:8px;font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;font-size:20px;color:var(--graphite-50,oklch(0.955 0.005 150));}.ds-ms dd span{font-size:12px;}.ds-ms .up{color:var(--state-ok,oklch(0.76 0.15 155));}.ds-ms .dn{color:var(--state-err,oklch(0.7 0.19 38));}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Console Wears the Vest",
+    "overview": "**Creative North Star: \"The Console Wears the Vest\"**\n\nChachkalica is a fleet console for engineers and annotation ops who sit at desk monitors through long sessions, often into the evening, watching training curves and job queues. The world is borrowed from personal protective equipment: the work area is a graphite ground with hairline seams, the shell (the top bar) is ISO 20471 fluorescent yellow-green with near-black ink printed on it, and the one thing you are watching wears a strip of matte retroreflective tape flanked by fluoro hairlines. Everything else is quiet graphite so the vest and the tape read instantly.\n\nThe system is dark only, on purpose: there is no light scene this console is used in. Density is high (a 14px root, 13.5px body, 32px controls) because the content is tables, logs and curves read for hours. Structure comes from tonal steps, hairline borders and the left sub-nav rail, not from floating cards. Type is industrial signage: Barlow for reading, Barlow Semi Condensed in caps for labels and headings, JetBrains Mono with tabular figures for every number.\n\nMotion is nearly absent. Running things pulse; when the watched thing changes state, light catches its tape once. Nothing else moves.",
+    "keyCharacteristics": [
+      "Graphite ground (graphite-950) tinted toward the vest hue, never dead grey.",
+      "Fluorescent shell: the top bar is the only large field of colour.",
+      "Retroreflective tape marks the watched thing: a flat matte band with fluoro hairlines, one subject per view.",
+      "Every figure is tabular mono.",
+      "Caps semi-condensed labels; sentence-case Barlow for reading.",
+      "State colour only where it carries meaning; errors are hi-vis orange, not alarm red."
+    ],
+    "rules": [
+      {
+        "name": "The Vest Is the Shell Rule",
+        "body": "Fluoro fills only the top bar and the primary action. Content surfaces stay graphite; fluoro appears inside them only as a thin signal (a count, a progress line, a focus ring, a running dot).",
+        "section": "colors"
+      },
+      {
+        "name": "The Hi-Vis, Not Alarm Rule",
+        "body": "Errors are hi-vis orange (state-err). There is no red in the system.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark By Scene Rule",
+        "body": "One scheme, dark (`color-scheme: dark`). Do not add a light theme; there is no light scene.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every number is JetBrains Mono with tabular numerals. No proportional digits in data.",
+        "section": "typography"
+      },
+      {
+        "name": "The Labels Name Data Rule",
+        "body": "Caps semi-condensed labels sit on data (a column, a stat, a group of nav items). They never float above a heading as decoration.",
+        "section": "typography"
+      },
+      {
+        "name": "The Matte Tape Rule",
+        "body": "The band is a flat printed material: solid tape fill, fluoro hairlines above and below. No gradient sheen at rest, no glow; light only crosses it during the one-shot catch.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep the work area graphite (graphite-950 ground, graphite-900 panels, graphite-800 seams) and let the fluoro top bar be the only large colour field.",
+      "**Do** give exactly one watched subject per view the full reflective band, and use the 4px edge tape for location (active nav item, last-opened row).",
+      "**Do** keep the band flat: tape fill with `0 -2px 0` / `0 2px 0` fluoro hairlines.",
+      "**Do** set every number in JetBrains Mono with tabular numerals.",
+      "**Do** set labels, column heads and section titles in Barlow Semi Condensed caps with 0.03 to 0.08em tracking, and reading text in Barlow sentence case.",
+      "**Do** put guide words (first and last row in view, total count) above long tables.",
+      "**Do** pulse running dots and reserve the one-shot band catch for a state change on the watched thing; disable both under reduced motion.",
+      "**Do** place the primary action at the right end of the page header."
+    ],
+    "donts": [
+      "**Don't** use cards as structure; group with seams, divided lists, tables and the sub-nav rail.",
+      "**Don't** lead a page with hero metrics; figures live in strips, tables and the band at working size.",
+      "**Don't** put caps eyebrows or kickers above headings; a breadcrumb appears only when it links somewhere.",
+      "**Don't** add a light theme or red for errors.",
+      "**Don't** give the tape a resting gradient, sheen or glow, and don't band more than one subject at once.",
+      "**Don't** add motion beyond the running pulse and the band catch."
+    ]
+  }
+}

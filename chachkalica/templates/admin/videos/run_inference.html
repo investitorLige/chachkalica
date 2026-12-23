@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block content %}
+<p>Run a model frame-by-frame over <strong>{{ video.name }}</strong> and burn the detected
+boxes onto an annotated copy.</p>
+<p class="help">Runs in the background — the result shows up in the Inferred videos tab
+once it finishes.</p>
+
+{# Re-posts the action without a model_source, which lands back on step 1. #}
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <p><input type="submit" class="button" value="← Change model type"></p>
+</form>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="model_source" value="{{ model_source }}">
+  <input type="hidden" name="apply" value="1">
+
+  {% include "admin/videos/_inference_fields.html" %}
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Run inference">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+{% include "admin/videos/_inference_scripts.html" %}
+{% endblock %}

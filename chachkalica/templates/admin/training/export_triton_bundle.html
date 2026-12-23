@@ -1,0 +1,125 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Export model <strong>{{ model.name }}</strong> ({{ model.arch }}) as a
+<strong>DeepStream 9.1 / Triton 2.67</strong> bundle for the VMS team.</p>
+<p class="help">One <code>.tar.gz</code> they attach between their <code>nvstreammux</code>
+and their <code>nvmsgconv</code> → Kafka: the Triton model repository (TensorRT 10.16
+engine), the <code>nvinferserver</code> config, our box-parser library, the NvSORT tracker
+config, a reference <code>deepstream-app</code> pipeline and a README written for them.
+Built on this machine's GPU by the ds-eval service; the engine only loads on GPUs of the
+same architecture.</p>
+
+<p class="help">
+{% if eval_engine %}
+  At batch {{ eval_batch }} the bundle ships <strong>the engine the DeepStream video evals
+  of this checkpoint run</strong> (<code>{{ eval_engine.name }}</code>,
+  {{ eval_engine.precision }}, TensorRT {{ eval_engine.tensorrt_version }}), so it behaves
+  exactly as those evals measured. Another batch builds a sibling engine from the same
+  ONNX (about a minute).
+{% else %}
+  No DeepStream engine for this checkpoint yet: the export builds the one a DeepStream video
+  eval would (about a minute; longer for D-FINE).
+{% endif %}
+  Only models DeepStream runs so far can be bundled: DETR-family detectors (RT-DETR,
+  D-FINE, RF-DETR) with a stretched or letterboxed input. For letterboxed models the
+  bundle's <code>libnvds_chachka.so</code> tells the engine each frame's picture size, and
+  the engine repaints the padding with the model's own colour. Anything else fails with
+  the reason on its Export run row.
+</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label for="node">Build engine on:</label>
+    <select name="node" id="node">
+      <option value="">This box — ds-eval (the engine the evals run)</option>
+      {% for node, triton in build_nodes %}
+        <option value="{{ node.pk }}"{% if not triton.available %} disabled{% endif %}>
+          {{ node.name }}{% if node.gpu_name %} — {{ node.gpu_name }}{% endif %}{% if node.compute_capability %} (sm {{ node.compute_capability }}){% endif %}{% if triton.available %} · TRT {{ triton.tensorrt_version }}{% if triton.bundle %} · builds the whole bundle{% endif %}{% elif triton.probing %} · still checking its TensorRT{% else %} · can't build DeepStream engines{% if triton.error %}: {{ triton.error }}{% elif not triton %}: node image too old{% endif %}{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <p class="help">The engine only loads on GPUs of the architecture that built it. If the
+    VMS team's GPU is a different generation from this box's, build on a
+    <a href="{% url 'admin:training_buildnode_changelist' %}">build node</a> with their kind of
+    GPU: it compiles the same graph with DeepStream's TensorRT {{ deepstream_tensorrt }}, and
+    the bundle is assembled here around it. An engine node (on the DeepStream image, marked
+    "builds the whole bundle") assembles the bundle on its own machine and sends it back.
+    Availability is from each node's last health
+    check (refresh it on the Build nodes page).</p>
+  </div>
+
+{% if person %}
+  <div class="form-row">
+    <label for="detector_checkpoint">Person detector:</label>
+    <input type="text" name="detector_checkpoint" id="detector_checkpoint" size="80"
+           value="{{ person.detector }}" required>
+    <p class="help">This model was trained on <strong>{{ person.pipeline }}</strong>, so the
+    bundle is the two-stage person pipeline: this detector as a first
+    <code>nvinferserver</code> (floor {{ person.detector_floor }}), our
+    <code>chachkaregions</code> element turning people into crops (min area
+    {{ person.min_person_box_area }} px², expand {{ person.expand_ratio }}, grown to
+    ≥ {{ person.min_box_size }} px), the model on every crop, and <code>chachkamerge</code>
+    (NMS {{ person.merge_nms_iou }}), exactly as the DeepStream evals run it. The detector
+    needs its standard ONNX (<code>&lt;stem&gt;.onnx</code> + <code>.meta.json</code>)
+    beside it.
+    {% if not person.found %}<br><strong>The detector it was trained with
+    (<code>{{ person.trained_with|default:"none recorded" }}</code>) is not on disk</strong>;
+    prefilled with the default person detector instead — check it is the same model.{% endif %}
+    Built on this box only (not on build nodes) so far.</p>
+  </div>
+{% endif %}
+
+  <div class="form-row">
+    <label for="output_dir">Output directory:</label>
+    <input type="text" name="output_dir" id="output_dir" size="80"
+           value="{{ default_output_dir }}" required>
+    <p class="help">The bundle is written here as
+    <code>&lt;model name&gt;-triton-&lt;date&gt;.tar.gz</code> (directory created if missing).</p>
+  </div>
+
+  <div class="form-row">
+    <label for="model_name">Model name:</label>
+    <input type="text" name="model_name" id="model_name" size="40"
+           value="{{ default_model_name }}" pattern="[A-Za-z0-9_\-]{1,64}" required>
+    <p class="help">The Triton model name the VMS team sees (letters, digits, <code>_</code>,
+    <code>-</code>).</p>
+  </div>
+
+  <div class="form-row">
+    <label for="max_batch">Max batch:</label>
+    <input type="number" name="max_batch" id="max_batch" min="1" max="64"
+           value="{{ eval_batch }}">
+    <p class="help">Most frames per inference call — set it to at least the camera count
+    their <code>nvstreammux</code> batches together. {{ eval_batch }} = the evals' engine.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="interval">Interval:</label>
+    <input type="number" name="interval" id="interval" min="0" max="60" value="0">
+    <p class="help">Frames skipped between inferences (0 = every frame, 2 = every 3rd); the
+    tracker carries boxes in between. Match the stride of the evals you are quoting
+    (stride − 1).</p>
+  </div>
+
+  <div class="form-row">
+    <label for="threshold">Confidence floor:</label>
+    <input type="number" name="threshold" id="threshold" min="0.01" max="0.99" step="0.01"
+           value="0.3">
+    <p class="help">Boxes below this never leave the model. 0.3 = the evals' floor and the
+    tracker's <code>minDetectorConfidence</code>.</p>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Export Triton bundle">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

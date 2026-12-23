@@ -1,0 +1,16 @@
+.env
+.venv/
+.git/
+__pycache__/
+*.pyc
+staticfiles/
+data/
+legacy/
+db.sqlite3
+*.tar
+
+# React console source + deps; the image only needs the build in console/static/console/app/.
+frontend/
+
+front/
+data.local/

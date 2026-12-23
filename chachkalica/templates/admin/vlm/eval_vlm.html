@@ -1,0 +1,148 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Evaluate a <strong>VLM as an alerter</strong> on <strong>{{ subject }}</strong>: every
+{{ unit }} is shown to the model with the prompt below, and the {{ unit }} <em>alerts</em>
+when the answer contains one of the class names.</p>
+{% if unit == "image" %}
+<p class="help">A VLM draws no boxes, so there is no mAP here. Each dataset gets a graded VLM
+dataset run: alert recall, precision and false-alarm rate against the label files, plus
+per-class precision/recall and a confusion table. Aliases (&ldquo;hard hat&rdquo; for
+<code>helmet</code>) can be added on the report afterwards and re-graded without re-running
+the model.</p>
+{% else %}
+<p class="help">A VLM draws no boxes, so each class is stored as a full-frame detection:
+at its P(yes) when confidence-scored, else at confidence 1.0 when the answer names it (the
+raw answer is kept beside it). The run&rsquo;s alerts
+page then scores it like any detector: alert events under a k-of-n rule, false alarms per
+hour on negative clips, incidents caught against labelled tracks or marked incidents.
+Per-track IoU numbers mean nothing for a full-frame box &mdash; read the alert and
+incident numbers.</p>
+{% endif %}
+
+{# Re-posts the action without a model_source, which lands back on step 1. #}
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <p><input type="submit" class="button" value="← Change model type"></p>
+</form>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="model_source" value="vlm">
+
+  <div class="form-row">
+    <label for="id_vlm_model">VLM:</label>
+    {% if vlm_choices %}
+      <select name="vlm_model" id="id_vlm_model">
+        {% for model, cached in vlm_choices %}
+          <option value="{{ model.pk }}" {% if selected_vlm == model.pk|stringformat:"s" %}selected{% endif %}>
+            {{ model.name }}{% if not cached %} — weights not in data/hf_cache{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+      <p class="help">From the VLM tab&rsquo;s models. Only one VLM is warm at a time, so
+        the first {{ unit }} also pays for loading it.</p>
+    {% else %}
+      <p class="errornote">No VLMs yet &mdash; add one under the VLM tab first.</p>
+    {% endif %}
+  </div>
+
+  <div class="form-row">
+    <label>Classes:</label>
+    <div>
+      {% for name in classes %}<code>{{ name }}</code>{% if not forloop.last %}, {% endif %}
+      {% empty %}<span class="errornote">no classes found</span>{% endfor %}
+    </div>
+    <p class="help">An answer alerts on a class when it contains that class&rsquo;s name
+      (case-insensitive, whole words, <code>_</code>/<code>-</code>/space interchangeable,
+      a plural <em>s</em> allowed).</p>
+  </div>
+
+  <div class="form-row">
+    <label for="id_vlm_prompt">Prompt:</label>
+    <textarea name="vlm_prompt" id="id_vlm_prompt" rows="5" cols="80">{{ vlm_prompt }}</textarea>
+    <p class="help">Pre-filled to ask for the class names and nothing else. Overrides the
+      model&rsquo;s own prompt for this run only; the run records the prompt it used.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="id_negation_aware" style="display:inline">
+      <input type="checkbox" name="negation_aware" id="id_negation_aware"
+             {% if negation_aware %}checked{% endif %}>
+      Don&rsquo;t alert on negated mentions
+    </label>
+    <p class="help">Off: the class name appearing anywhere in the answer fires the alert
+      &mdash; even &ldquo;no {{ classes.0|default:"weapon" }}&rdquo;. On: a mention preceded
+      by a negation in the same clause is ignored. Leave it off for a prompt that answers
+      with bare class names or <code>none</code>.</p>
+  </div>
+
+  {% if unit == "image" %}
+    <div class="form-row">
+      <label for="id_image_limit">Images:</label>
+      <input type="number" name="image_limit" id="id_image_limit"
+             value="{{ image_limit }}" min="0" step="1" style="width:8em">
+      <p class="help">0 runs every image. A cap takes an evenly spaced subset. An answer
+        costs around a second of GPU, so 10&nbsp;000 images is hours.</p>
+    </div>
+  {% else %}
+    <div class="form-row">
+      <label for="id_scored" style="display:inline">
+        <input type="checkbox" name="scored" id="id_scored" {% if scored %}checked{% endif %}>
+        Confidence-scored (yes/no per class)
+      </label>
+      <p class="help">Instead of the prompt above, every class is asked as its own yes/no
+        question and its confidence is read from the model&rsquo;s token probabilities, so
+        the run gets a real confidence sweep: frame-level P/R curves, P@R and a best-F1
+        threshold, and alert rules tuned over confidence. One short call per class per
+        frame. Transformers backends only.</p>
+    </div>
+
+    <div class="form-row">
+      <label for="id_yesno_prompt">Yes/no question:</label>
+      <textarea name="yesno_prompt" id="id_yesno_prompt" rows="3" cols="80">{{ yesno_prompt }}</textarea>
+      <p class="help"><code>{class}</code> is replaced by each class name (underscores
+        become spaces). Used only when confidence-scored.</p>
+    </div>
+
+    <div class="form-row">
+      <label for="id_score_threshold">Confidence threshold:</label>
+      <input type="number" name="score_threshold" id="id_score_threshold"
+             value="{{ score_threshold }}" min="0" max="1" step="any" style="width:6em">
+      <p class="help">P(yes) at or above this counts as an alert. Only the starting
+        operating point; reports sweep every threshold. Used only when confidence-scored.</p>
+    </div>
+
+    <div class="form-row">
+      <label for="id_frame_stride">Frame stride:</label>
+      <input type="number" name="frame_stride" id="id_frame_stride"
+             value="{{ frame_stride }}" min="1" step="1" style="width:8em">
+      <p class="help">Ask the VLM about every Nth frame. At 25&nbsp;fps, 25 is one answer
+        per second &mdash; about {{ frames_hint }} answers over this set&rsquo;s clips. An
+        answer costs around a second of GPU, so keep it coarse.</p>
+    </div>
+  {% endif %}
+
+  {% include "admin/training/_run_on.html" %}
+  {% if run_on_nodes %}
+    <p class="help">On a build node the VLM runs in that node&rsquo;s own VLM backend:
+      its weights are copied there the first time (16&ndash;60&nbsp;GB for the large
+      ones, cached after that), and each {{ unit }} is sent with its call. Progress, Stop
+      and the results stay here exactly as for a local run.</p>
+  {% endif %}
+
+  <div class="submit-row">
+    <input type="submit" name="apply" class="default" value="Evaluate"
+           {% if not vlm_choices %}disabled{% endif %}>
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Move the following {{ opts.verbose_name_plural }} into a folder (folders are display-only — nothing about the rows themselves changes):</p>
+<ul>
+  {% for obj in objects %}
+    <li>{{ obj }}</li>
+  {% endfor %}
+</ul>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <p>
+    <label for="folder">Destination:</label>
+    <select name="folder" id="folder">
+      {% for entry in folders %}
+        <option value="{{ entry.folder.pk }}" title="{{ entry.label }}">{{ entry.indent }}📁 {{ entry.folder.name }}</option>
+      {% endfor %}
+      <option value="{{ root_choice }}">Root (no folder)</option>
+    </select>
+  </p>
+  <p>
+    <label for="new_folder">…or into a new folder{% if here %} inside “{{ here.name }}”{% endif %}:</label>
+    <input type="text" name="new_folder" id="new_folder" maxlength="100" placeholder="New folder name">
+  </p>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Move">
+    <a href="{{ request.get_full_path }}" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

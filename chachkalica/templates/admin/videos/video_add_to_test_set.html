@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Add {{ videos|length }} clip{{ videos|length|pluralize }} to a test set. Finished evals of that set
+then show as stale; “Score new clips on this set's stale evals” scores only the added clips and folds
+them into each run, so nothing already scored runs again.</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label>Test set:</label>
+    {% for t in test_sets %}
+      <div><label style="font-weight:normal">
+        <input type="radio" name="test_set" value="{{ t.pk }}"
+               {% if t.pk|stringformat:"s" == chosen %}checked{% endif %}>
+        {{ t.name }} — {{ t.size }} clip{{ t.size|pluralize }}, {{ t.already }} of the selected already in it;
+        {{ t.evals }} finished eval{{ t.evals|pluralize }}; classes: {{ t.classes }}
+      </label></div>
+    {% endfor %}
+  </div>
+
+  <div class="form-row">
+    <label style="font-weight:normal">
+      <input type="checkbox" name="negative" value="1" {% if negative %}checked{% endif %}>
+      Mark the added clips negative in this set (they hold none of its classes)
+    </label>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Add to test set">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

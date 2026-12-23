@@ -1,0 +1,393 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  /* Explicit light palette on the cards, as on the VLM report, so the images'
+     verdicts stay legible under the admin's dark theme too. */
+  .ga { max-width: 1400px; }
+  .ga h2 { margin-top: 1.6em; border-bottom: 1px solid #ccc; padding-bottom: .3em; }
+  .ga .note { color: #777; font-size: 12px; }
+  .ga .meta { color: #666; margin: 4px 0; }
+  .ga .banner { margin: 8px 0; padding: 8px 10px; border-radius: 4px; background: #fff7e6;
+                border: 1px solid #f5c26b; color: #6b4a00; }
+  .ga .banner.bad { background: #fdecea; border-color: #f5a3a3; color: #7a1c1c; }
+  .ga .banner.ok { background: #ecfdf5; border-color: #9ae6b4; color: #14532d; }
+  .ga .strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .ga .strip figure { margin: 0; }
+  .ga .strip img { height: 130px; border-radius: 4px; background: #eee; display: block; }
+  .ga .strip figcaption { font-size: 11px; color: #777; max-width: 200px; overflow: hidden;
+                          text-overflow: ellipsis; white-space: nowrap; }
+  .ga form.composer { background: #fafafa; border: 1px solid #ddd; border-radius: 6px;
+                      padding: 12px 14px; color: #222; }
+  .ga form.composer textarea { width: 100%; max-width: 900px; font-family: inherit; }
+  .ga .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 6px 0; }
+  .ga .row label { font-weight: 600; font-size: 12px; color: #333; }
+  .ga .row input[type=number] { width: 6em; }
+  .ga .card { border: 1px solid #ddd; border-radius: 6px; margin: 14px 0; background: #fff; color: #222; }
+  .ga .card.dropped { opacity: .55; }
+  .ga .card header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+                     padding: 8px 12px; border-bottom: 1px solid #eee; background: #f7f7f7; }
+  .ga .card header .name { font-weight: 700; font-size: 14px; }
+  .ga .card header .params { color: #666; font-size: 12px; }
+  .ga .card header .spacer { flex: 1; }
+  .ga .card header form { display: inline; margin: 0; }
+  .ga .card details { padding: 6px 12px; font-size: 12px; }
+  .ga .card pre { white-space: pre-wrap; margin: 4px 0; background: #f8f8f8; padding: 6px;
+                  border-radius: 4px; color: #222; }
+  .ga .grid { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 12px; }
+  .ga .grid figure { margin: 0; width: 320px; }
+  .ga .grid .frame { width: 320px; height: 220px; background: #eee; border-radius: 4px;
+                     display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .ga .grid .frame img { max-width: 100%; max-height: 100%; cursor: zoom-in; }
+  .ga .grid .frame .wait { color: #888; font-size: 12px; }
+  .ga .verdict { font-size: 12px; margin-top: 4px; }
+  .ga .ref { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .ga .ref img { height: 48px; border-radius: 3px; background: #eee; }
+  .ga .pass { color: #14692b; font-weight: 700; }
+  .ga .fail { color: #ba2121; font-weight: 700; }
+  .ga .err { color: #ba2121; font-size: 12px; }
+  .ga .badge { color: #fff; padding: 2px 8px; border-radius: 9px; font-size: 11px; }
+  .ga .b-ok { background: #22c55e; } .ga .b-running { background: #3b82f6; }
+  .ga .b-queued { background: #9ca3af; } .ga .b-error { background: #ef4444; }
+  .ga table.classes td, .ga table.classes th { padding: 3px 10px; text-align: left; }
+  .ga table.classes input { width: 5em; }
+  .ga .view-toggle { position: sticky; top: 0; z-index: 5; background: #fff; color: #222;
+                     padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; margin: 10px 0; }
+  .ga .help-btn { float: right; margin: 0 0 6px 10px; }
+  #studio-help { max-width: 860px; width: calc(100% - 32px); max-height: 85vh; padding: 0;
+                 border: 1px solid #ccc; border-radius: 8px; background: #fff; color: #222; }
+  #studio-help::backdrop { background: rgba(0, 0, 0, .45); }
+  #studio-help .help-head { position: sticky; top: 0; display: flex; align-items: center;
+                            padding: 10px 16px; background: #f7f7f7; border-bottom: 1px solid #ddd; }
+  #studio-help .help-head h2 { margin: 0; flex: 1; border: 0; padding: 0; font-size: 16px; color: #222; }
+  #studio-help .help-body { padding: 4px 16px 16px; font-size: 13px; line-height: 1.5; }
+  #studio-help h3 { margin: 1.2em 0 .4em; font-size: 14px; color: #222; background: none; padding: 0; }
+  #studio-help table { border-collapse: collapse; width: 100%; margin: 6px 0; }
+  /* The admin paints table rows with its theme colours, so pin them dark here
+     with white text: legible under both the light and the dark admin theme. */
+  #studio-help tr { background: #2b2f36; }
+  #studio-help tr:nth-child(even) { background: #343943; }
+  #studio-help th, #studio-help td { border: 1px solid #4a505c; padding: 5px 8px; text-align: left;
+                                     vertical-align: top; color: #fff; }
+  #studio-help th { background: #1f2329; }
+  #studio-help td i { color: #fff; }
+  #studio-help ol, #studio-help ul { margin: 4px 0; padding-left: 20px; }
+  #studio-help li { list-style: inherit; margin: 2px 0; }
+  #studio-help code { background: #f3f3f3; padding: 0 3px; border-radius: 3px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ga" id="studio"
+     data-state-url="{{ urls.state }}" data-backend-url="{{ urls.backend }}"
+     data-prompt-url="{{ urls.prompt }}" data-image-url="{{ urls.image }}"
+     data-avg-edit-s="{{ avg_edit_s|default_if_none:'' }}" data-n-images="{{ n_images }}"
+     data-kept="{{ kept|length }}">
+
+  <button type="button" class="help-btn" onclick="document.getElementById('studio-help').showModal()">
+    ? How this page works</button>
+  <dialog id="studio-help">
+    <div class="help-head">
+      <h2>How the studio works</h2>
+      <form method="dialog"><button>Close</button></form>
+    </div>
+    <div class="help-body">
+      <h3>Quick tutorial</h3>
+      <ol>
+        <li><b>Check the preview images.</b> Every prompt runs on these few images. <i>Pick other
+          preview images</i> draws a new set, which only prompts generated afterwards use.</li>
+        <li><b>Write a prompt</b> (or start from a preset), then click <i>Generate previews</i>. With a
+          reference dataset, tick <i>Send a reference image as Picture 2</i>. The image being edited
+          is always <b>Picture 1</b>.</li>
+        <li><b>Judge the cards by eye.</b> Use the generated/original toggle. The labels drawn on are
+          the source's labels: the build copies them unchanged, so they must still fit. The system
+          never creates new labels. An image labelled empty stays empty, so make sure the result
+          contains none of your classes.</li>
+        <li><b>Iterate.</b> Re-roll the seed, reword the prompt, or adjust the validation
+          thresholds. Untick <i>keep for build</i> on prompts you don't want, including failed ones.</li>
+        <li><b>Build.</b> Start with a small fraction (e.g. 0.05), check the build report, then run
+          the full build. Add the output to an experiment as a <b>train</b> dataset with label source
+          <i>source labels</i>, and keep your usual val/test sets.</li>
+      </ol>
+
+      <h3>Steps and CFG</h3>
+      <p>FireRed is a diffusion model: it starts from noise and cleans it up a little at a time until
+      it becomes the edited picture.</p>
+      <ul>
+        <li><b>Steps</b>: how many clean-up passes it makes. More steps follow the prompt better and add
+          detail, but each one costs GPU time (40 steps ≈ 150–210 s per image on the 4090).</li>
+        <li><b>CFG</b> (classifier-free guidance): how hard the model is pushed toward your prompt.
+          Each step predicts the image with and without the prompt (or with the negative prompt) and
+          moves toward the difference. <b>Higher</b> (4–7) follows the prompt more strongly but can
+          over-process the image or change things you didn't ask for. <b>Lower</b> (1–3) stays closer
+          to the original but may ignore parts of the prompt. <b>1.0</b> switches the
+          "without prompt" pass off, which halves the work.</li>
+        <li><b>Lightning</b>: an add-on trained to get a good result in <b>8 steps at CFG 1</b>, about
+          25 s per image. When it is ticked, the Steps/CFG fields are ignored and 8 / 1.0 is used.</li>
+      </ul>
+      <p>The defaults (40 / 4.0) are fine. Raise CFG if the edit is too weak, and lower it if the
+      edit is too aggressive.</p>
+
+      <h3>Validation</h3>
+      <p>Each generated image is compared with its source on <i>structure</i> (lighting, colour, noise
+      and blur are ignored) to check that the copied labels still fit. Changing the thresholds
+      re-checks all existing previews immediately, with no GPU work.</p>
+      <table>
+        <tr><th>Input</th><th>Default</th><th>Rejects when</th></tr>
+        <tr><td>validate</td><td>on</td><td>Off means every generated image is trusted.</td></tr>
+        <tr><td>max box drift</td><td>0.05</td><td>A labelled object moved more than 5% of its own size.</td></tr>
+        <tr><td>min box similarity</td><td>0.45</td><td>A labelled object's shape correlates less than this
+          with the original (0–1): it changed, vanished or was replaced.</td></tr>
+        <tr><td>max scene shift</td><td>0.02</td><td>The background moved more than 2% of the image diagonal:
+          the camera was "moved", or the image was zoomed or reframed.</td></tr>
+      </table>
+      <p>On images with <b>no boxes</b> (empty labels, e.g. a negatives set), only the scene shift
+      check runs, so "accepted, 0 boxes checked" says nothing about whether the edit looks right.
+      Check those images by eye.</p>
+
+      <h3>Build augmented dataset</h3>
+      <table>
+        <tr><th>Input</th><th>Default</th><th>Meaning</th></tr>
+        <tr><td>New dataset name</td><td>prefilled</td><td>Folder name and Dataset name of the output, next
+          to the other datasets.</td></tr>
+        <tr><td>Fraction of images to augment</td><td>0.3</td><td>Share of the labelled source images that get
+          generated versions. Images with no label file are never used.</td></tr>
+        <tr><td>Variants per image</td><td>2</td><td>Generated versions per picked image. Each uses a different kept
+          prompt, or the same prompt at seed + 1 when there are fewer kept prompts than variants. With
+          references, each variant also gets its own reference image.</td></tr>
+        <tr><td>Seed</td><td>42</td><td>Makes the build repeatable: which images get picked and which reference
+          each one gets. The same seed gives the same build.</td></tr>
+        <tr><td>Class weights</td><td>1.0 each</td><td>How likely an image is to be picked: the highest weight among
+          the classes it contains. <i>background (no boxes)</i> applies to images labelled empty, and 0
+          excludes them.</td></tr>
+        <tr><td>include the original images</td><td>on</td><td>Also puts the originals (as free hard links) in the
+          output, so it is a complete training dataset on its own. An experiment trains each train
+          dataset as a separate run.</td></tr>
+        <tr><td>regenerate even if cached</td><td>off</td><td>Normally an image already generated with the same
+          prompt, seed and settings (including in a preview) is reused for free. Tick this to redo it anyway.</td></tr>
+      </table>
+      <p>The time is roughly <code>fraction × images × variants × seconds per image</code>: the estimate under
+      the form. A build waits instead of failing while the GPU is busy, and <i>Stop</i> keeps everything
+      accepted so far.</p>
+    </div>
+  </dialog>
+
+  <p class="meta">
+    Dataset <b>{{ session.dataset.name }}</b> ({{ n_images }} images) ·
+    labels: <b>{{ session.get_label_source_display }}</b>
+    {% if session.annotator %}({{ session.annotator.username }}){% endif %} ·
+    {% if session.reference_dataset %}references from <b>{{ session.reference_dataset.name }}</b> ·{% endif %}
+    {% if session.keep_labels %}generated images <b>keep the source's labels</b>{% else %}generated images are saved <b>with empty labels (negatives)</b>{% endif %} ·
+    <a href="{{ urls.edit }}">edit session</a> · <a href="{{ urls.builds }}">all builds</a>
+  </p>
+  <div id="backend-status" class="banner">Checking genaug-backend…</div>
+  <p class="note">Only augment a <b>training</b> split. A build's output contains this
+  dataset's images, so validating or testing on this dataset while training on the build
+  would leak — experiments refuse that combination.</p>
+
+  <h2>Preview images</h2>
+  <p class="note">Every prompt is previewed on these {{ session.preview_images|length }}
+  image(s), with their labels drawn on. New prompts use the current set.</p>
+  <div class="strip">
+    {% for name in session.preview_images %}
+      <figure>
+        <a href="{{ urls.image }}?session={{ session.pk }}&source={{ name|urlencode }}&boxes=1" target="_blank">
+          <img src="{{ urls.image }}?session={{ session.pk }}&source={{ name|urlencode }}&boxes=1" alt="{{ name }}"></a>
+        <figcaption title="{{ name }}">{{ name }}</figcaption>
+      </figure>
+    {% empty %}
+      <p class="err">This dataset has no images.</p>
+    {% endfor %}
+  </div>
+  <form method="post" action="{{ urls.shuffle }}">{% csrf_token %}
+    <input type="hidden" name="session" value="{{ session.pk }}">
+    <input type="submit" value="Pick other preview images">
+  </form>
+
+  <h2>New prompt</h2>
+  <form class="composer" method="post" action="{{ urls.generate }}">{% csrf_token %}
+    <input type="hidden" name="session" value="{{ session.pk }}">
+    <div class="row">
+      <label for="preset">Start from</label>
+      <select name="preset" id="preset">
+        <option value="">— blank —</option>
+        {% for p in presets %}
+          <option value="{{ p.pk }}" data-name="{{ p.name }}">{{ p.name }}{% if p.description %} — {{ p.description }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <label for="name">Name</label>
+      <input type="text" name="name" id="name" size="24" placeholder="night_cctv">
+    </div>
+    {{ presets_data|json_script:"presets-data" }}
+    <div class="row" style="display:block">
+      <label for="text">Prompt</label><br>
+      <textarea name="text" id="text" rows="7" required
+        placeholder="Preserve the exact geometry… Only change the lighting to…"></textarea>
+    </div>
+    <div class="row" style="display:block">
+      <label for="negative_prompt">Negative prompt</label> <span class="note">(optional)</span><br>
+      <textarea name="negative_prompt" id="negative_prompt" rows="2"></textarea>
+    </div>
+    <div class="row">
+      <label for="seed">Seed</label><input type="number" name="seed" id="seed" value="42">
+      <label for="num_inference_steps">Steps</label>
+      <input type="number" name="num_inference_steps" id="num_inference_steps" value="40" min="1" max="100">
+      <label for="true_cfg_scale">CFG</label>
+      <input type="number" name="true_cfg_scale" id="true_cfg_scale" value="4.0" step="0.1" min="0" max="20">
+    </div>
+    {% if session.reference_dataset %}
+    <div class="row">
+      <label><input type="checkbox" name="use_reference"> Send a reference image as Picture 2</label>
+      <span class="note">One image from <b>{{ session.reference_dataset.name }}</b> goes with each
+      edit. The image being edited is <b>Picture 1</b>, so write e.g. “The person in Picture 1 is
+      holding the umbrella from Picture 2. Keep everything else in Picture 1 unchanged.”</span>
+    </div>
+    {% endif %}
+    <div class="row">
+      <label for="editor">Editor</label>
+      <select name="editor" id="editor">
+        {% for value, label in editor_choices %}<option value="{{ value }}" {% if value == session.editor %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label for="transformer">Weights</label>
+      <select name="transformer" id="transformer">
+        {% for value, label in transformer_choices %}<option value="{{ value }}" {% if value == session.transformer %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <label><input type="checkbox" name="lightning" {% if session.lightning %}checked{% endif %}> Lightning (8 steps)</label>
+    </div>
+    <input type="submit" class="default" value="Generate previews">
+    <span class="note">Runs on the GPU in genaug-backend; the first prompt after it has been
+    idle also pays for loading FireRed.{% if avg_edit_s %} So far ≈ {{ avg_edit_s }} s per image.{% endif %}</span>
+  </form>
+
+  <h2>Prompts <span class="note">({{ prompts|length }} tried, {{ kept|length }} kept)</span></h2>
+  <div class="view-toggle">
+    Show:
+    <label><input type="radio" name="view" value="generated" checked> generated</label>
+    <label><input type="radio" name="view" value="original"> original</label>
+    · <label><input type="checkbox" id="show-boxes" checked> source labels drawn on</label>
+    {% if session.keep_labels %}<span class="note">— the labels drawn on a generated image are the
+    source's, unchanged: that is what the build copies, so they should still fit.</span>
+    {% else %}<span class="note">— generated images get empty labels in this session, so boxes are
+    only drawn on the originals.</span>{% endif %}
+  </div>
+
+  {% for p in prompts %}
+    <div class="card{% if not p.keep %} dropped{% endif %}" id="p{{ p.pk }}" data-prompt-id="{{ p.pk }}">
+      <header>
+        <span class="name">{{ p.name }}</span>
+        <span class="params">seed {{ p.seed }} · {{ p.num_inference_steps }} steps · CFG {{ p.true_cfg_scale }}
+          · {{ p.editor_config.editor }}{% if p.editor_config.editor == "firered" %} {{ p.editor_config.transformer }}{% if p.editor_config.lightning %} + lightning{% endif %}{% endif %}{% if p.use_reference %} · + reference{% endif %}</span>
+        <span class="badge b-{{ p.status }}" data-role="status">{{ p.status }}</span>
+        <span class="params" data-role="summary"></span>
+        <span class="spacer"></span>
+        <label><input type="checkbox" data-role="keep" {% if p.keep %}checked{% endif %}> keep for build</label>
+        <form method="post" action="{{ urls.prompt }}">{% csrf_token %}
+          <input type="hidden" name="prompt" value="{{ p.pk }}">
+          <input type="hidden" name="action" value="reroll">
+          <input type="submit" value="Re-roll seed" title="Same prompt, seed + 1">
+        </form>
+        <form method="post" action="{{ urls.prompt }}">{% csrf_token %}
+          <input type="hidden" name="prompt" value="{{ p.pk }}">
+          <input type="hidden" name="action" value="save_preset">
+          <input type="text" name="preset_name" value="{{ p.name }}" size="14">
+          <input type="submit" value="Save to library">
+        </form>
+        <form method="post" action="{{ urls.prompt }}" onsubmit="return confirm('Delete this prompt and its previews?')">{% csrf_token %}
+          <input type="hidden" name="prompt" value="{{ p.pk }}">
+          <input type="hidden" name="action" value="delete">
+          <input type="submit" value="Delete">
+        </form>
+      </header>
+      <details><summary>prompt</summary><pre>{{ p.text }}</pre>
+        {% if p.negative_prompt %}<p><b>negative:</b></p><pre>{{ p.negative_prompt }}</pre>{% endif %}
+      </details>
+      <div class="err" data-role="error" style="padding:0 12px">{{ p.last_error }}</div>
+      <div class="grid">
+        {% for pv in p.previews.all %}
+          <figure data-preview-id="{{ pv.pk }}" data-source="{{ pv.source_filename }}">
+            <div class="frame"><span class="wait">{{ pv.status }}…</span></div>
+            <div class="verdict" data-role="verdict"></div>
+            {% if pv.reference_filename %}
+              <div class="ref" title="Picture 2: {{ pv.reference_filename }}">
+                <a href="{{ urls.image }}?session={{ session.pk }}&reference={{ pv.reference_filename|urlencode }}" target="_blank">
+                  <img loading="lazy" src="{{ urls.image }}?session={{ session.pk }}&reference={{ pv.reference_filename|urlencode }}" alt="reference"></a>
+                <span class="note">Picture 2: {{ pv.reference_filename|truncatechars:32 }}</span>
+              </div>
+            {% endif %}
+          </figure>
+        {% endfor %}
+      </div>
+    </div>
+  {% empty %}
+    <p class="note">No prompts yet — write one above, or start from a preset.</p>
+  {% endfor %}
+
+  <h2>Validation</h2>
+  {% if not session.keep_labels %}
+  <p class="banner">This session does not keep labels: every generated image is saved with an
+  empty label, so there are no boxes to check and validation is off. Make sure the results
+  contain none of your classes.</p>
+  {% endif %}
+  <form method="post" action="{{ urls.settings }}">{% csrf_token %}
+    <input type="hidden" name="session" value="{{ session.pk }}">
+    <p class="note">Each variant is compared with its source on photometric-invariant
+    structure (lighting, colour, noise and compression do not count), per labelled box. It is
+    rejected if a box <b>moved</b>, <b>changed shape or disappeared</b>, or the <b>whole
+    scene shifted</b>. Changing these re-checks every preview above without the GPU.</p>
+    <div class="row">
+      <label><input type="checkbox" name="validation_enabled" {% if session.validation_enabled %}checked{% endif %}> validate</label>
+      <label for="max_bbox_drift">max box drift</label>
+      <input type="number" step="0.01" name="max_bbox_drift" id="max_bbox_drift" value="{{ session.max_bbox_drift }}">
+      <label for="min_box_similarity">min box similarity</label>
+      <input type="number" step="0.01" name="min_box_similarity" id="min_box_similarity" value="{{ session.min_box_similarity }}">
+      <label for="max_global_shift">max scene shift</label>
+      <input type="number" step="0.005" name="max_global_shift" id="max_global_shift" value="{{ session.max_global_shift }}">
+      <input type="submit" value="Save &amp; re-check previews">
+    </div>
+  </form>
+
+  <h2>Build augmented dataset</h2>
+  {% if kept %}
+  <form method="post" action="{{ urls.build }}" id="build-form">{% csrf_token %}
+    <input type="hidden" name="session" value="{{ session.pk }}">
+    <p class="meta">Kept prompts ({{ kept|length }}):
+      {% for p in kept %}<b>{{ p.name }}</b> (seed {{ p.seed }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>
+    <div class="row">
+      <label for="output_name">New dataset name</label>
+      <input type="text" name="output_name" id="output_name" size="40" value="{{ default_output_name }}">
+    </div>
+    <div class="row">
+      <label for="fraction">Fraction of images to augment</label>
+      <input type="number" name="fraction" id="fraction" value="0.3" step="0.05" min="0" max="1">
+      <label for="variants_per_image">Variants per image</label>
+      <input type="number" name="variants_per_image" id="variants_per_image" value="2" min="1" max="20">
+      <label for="build_seed">Seed</label>
+      <input type="number" name="seed" id="build_seed" value="42">
+    </div>
+    <p class="note">Each selected image gets that many variants, using different kept prompts
+    (repeating with seed + 1 when there are fewer prompts than variants).</p>
+    {% if classes %}
+    <details><summary>Class-aware sampling</summary>
+      <p class="note">An image's chance of being picked is the highest weight among the classes
+      it contains (0 excludes it). Raise under-represented classes.</p>
+      <table class="classes">
+        <tr><th>class</th><th>weight</th></tr>
+        {% for c in classes %}<tr><td>{{ c }}</td><td><input type="number" name="class__{{ c }}" value="1.0" step="0.1" min="0"></td></tr>{% endfor %}
+        <tr><td><i>background (no boxes)</i></td><td><input type="number" name="class__{{ background_key }}" value="1.0" step="0.1" min="0"></td></tr>
+      </table>
+    </details>
+    {% endif %}
+    <div class="row">
+      <label><input type="checkbox" name="include_originals" checked> include the original images</label>
+      <label><input type="checkbox" name="force"> regenerate even if cached</label>
+    </div>
+    <p class="meta" id="estimate"></p>
+    <input type="submit" class="default" value="Build dataset">
+  </form>
+  {% else %}
+    <p class="note">Keep at least one prompt to build a dataset.</p>
+  {% endif %}
+</div>
+<script src="{% static 'genaug/studio.js' %}"></script>
+{% endblock %}

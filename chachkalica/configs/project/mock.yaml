@@ -1,0 +1,14 @@
+instance_config: configs/instance/local.yaml
+
+project:
+  title: PPE
+
+paths:
+  dataset_dir: mock_dataset/images
+  classes_file: mock_dataset/classes.txt
+
+storage:
+  type: local
+
+auth:
+  token: YOUR_LABEL_STUDIO_TOKEN

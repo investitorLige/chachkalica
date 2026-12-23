@@ -1,0 +1,46 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Label these test sets in Label Studio — one project per set and annotator, one task per
+clip. Annotators box each object on a few keyframes and Label Studio tracks it between them.</p>
+<ul>
+  {% for t in test_sets %}
+    <li><strong>{{ t.name }}</strong> — {{ t.videos.count }} clip{{ t.videos.count|pluralize }};
+      classes: {{ t.class_names|join:", " }}</li>
+  {% endfor %}
+</ul>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label>Annotators:</label>
+    {% for a in annotators %}
+      <div><label style="font-weight:normal">
+        <input type="checkbox" name="annotators" value="{{ a.pk }}"
+               {% if a.pk|stringformat:"s" in chosen %}checked{% endif %}>
+        {{ a.username }}
+      </label></div>
+    {% endfor %}
+  </div>
+
+  <div class="form-row">
+    <label for="base_url">This server, as annotators reach it:</label>
+    <input type="url" name="base_url" id="base_url" value="{{ base_url }}" size="50" required>
+    <p class="help">The annotators' containers cannot see the videos folder, so each task points
+    at a signed, login-free stream of its clip on this server, and the annotator's
+    <em>browser</em> fetches it from here. Prefilled with the address you are using now; change
+    it if annotators reach this server under another host name. It is baked into the tasks.</p>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Set up projects">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

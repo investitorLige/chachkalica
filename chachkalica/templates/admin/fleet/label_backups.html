@@ -1,0 +1,49 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+  .lb-table td, .lb-table th { padding: 6px 12px 6px 0; vertical-align: top; }
+  .lb-table code { font-size: 11px; }
+  .lb-table form { margin: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p><a href="{{ changelist_url }}">← Datasets</a></p>
+
+<p>Every promote into <strong>{{ dataset.name }}</strong>'s source <code>labels/</code> first copies the
+   labels it is about to replace here. A backup can be previewed, trained or evaluated on through the
+   <em>explicit path</em> label source (use the path shown), or restored as the source labels — restoring
+   backs up the current labels first, so it can be undone from this page too.</p>
+
+{% if backups %}
+<table class="lb-table">
+  <thead>
+    <tr><th>Taken</th><th>Why</th><th>Label files</th><th>Tag answers</th><th>Path</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for b in backups %}
+    <tr>
+      <td>{{ b.created|date:"Y-m-d H:i:s" }}</td>
+      <td>{{ b.reason }}</td>
+      <td>{{ b.label_files }}</td>
+      <td>{% if b.has_tags %}yes{% else %}—{% endif %}</td>
+      <td><code>{{ b.path }}</code></td>
+      <td>
+        <a href="{{ b.preview_url }}" class="button">Preview</a>
+        <form action="" method="post" style="display:inline"
+              onsubmit="return confirm('Replace {{ dataset.name }}\'s source labels with backup {{ b.id }}? The current labels are backed up first.');">
+          {% csrf_token %}
+          <input type="hidden" name="backup" value="{{ b.id }}">
+          <input type="submit" value="Restore as source labels">
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p>No backups yet — one is taken the next time labels are promoted into this dataset.</p>
+{% endif %}
+{% endblock %}

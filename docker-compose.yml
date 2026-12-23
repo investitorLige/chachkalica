@@ -1,0 +1,550 @@
+# ─────────────────────────── Unified Chachkalica stack ───────────────────────────
+# Brings up the whole system with a single command:
+#
+#   docker compose up -d
+#
+# Services:
+#   postgres  – fleet state          redis    – RQ job queue
+#   web       – Django admin+webhook  worker   – RQ background jobs (provisions
+#                                                 Label Studio containers)
+#   trainer   – friendy_chachkalica FastAPI torch training service
+#
+# web/worker build from ./chachkalica, trainer from ./friendy_chachkalica. Each
+# subproject still keeps its own Dockerfile + docker-compose.yml for standalone use.
+#
+# THE SHARED FILESYSTEM: Django writes training-config YAMLs with ABSOLUTE paths
+# under its BASE_DIR (/app/data/...). The trainer receives those strings over HTTP
+# and opens them as-is, so it must expose the very same files at the very same path.
+# All three app containers therefore bind-mount ./chachkalica/data at /app/data.
+# All run as the container-default user (root) so files written by one are readable
+# by the others — matching the standalone chachkalica stack.
+
+x-app: &app
+  build: ./chachkalica
+  environment:
+    POSTGRES_HOST: postgres
+    POSTGRES_DB: fleet
+    POSTGRES_USER: fleet
+    POSTGRES_PASSWORD: fleet
+    REDIS_URL: redis://redis:6379/0
+    DJANGO_DEBUG: "true"
+    # Development defaults, for a trusted LAN: tighten for anything internet-facing. CSRF needs
+    # explicit scheme+host origins (no bare '*') for the admin login POST.
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+    DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:9000}
+    # Containers reach the host-published webhook + Label Studio via the gateway.
+    FLEET_LS_HOST: host.docker.internal
+    # The worker provisions sibling Label Studio containers via the host docker
+    # daemon, so bind-mount sources must be HOST paths. ${PWD} is this dir at
+    # `docker compose up` time; the Django data lives one level down.
+    FLEET_HOST_DATA_DIR: ${PWD}/chachkalica/data
+    # This front's own folder (SSH key, data machine settings, cache), as the host sees it.
+    FRONT_HOST_DIR: ${PWD}/front
+    FRONT_ID: ${FRONT_ID:-main}
+    # Reach the trainer by its compose service name on the shared network. This
+    # overrides the TrainingSettings.service_base_url DB default (localhost:8200)
+    # without an admin edit.
+    # The trainer runs with host networking (multi-GPU training needs the real LAN
+    # address and NCCL's ephemeral ports), so it is reached through the host on
+    # its host port, not by compose service name.
+    TRAINING_SERVICE_URL: http://host.docker.internal:8201
+    # Reach the Grounding SAM ML backend the same way.
+    SAM_BACKEND_URL: http://sam-backend:9090
+    # And the vision-language model backend the VLM tab's runs call per frame.
+    VLM_BACKEND_URL: http://vlm-backend:9091
+    # And the generative-augmentation (FireRed) backend.
+    GENAUG_BACKEND_URL: http://genaug-backend:9092
+    # bgutil-ytdlp-pot-provider (installed via requirements.txt) reads this to
+    # find its companion BotGuard-solving server — see videos/services/downloader.py.
+    YT_POT_SERVER_URL: http://yt-pot-server:4416
+    # 1 = skip TLS verification for video downloads (TLS-inspecting proxies only).
+    YT_DLP_NO_CHECK_CERTIFICATE: ${YT_DLP_NO_CHECK_CERTIFICATE:-0}
+  volumes:
+    # rslave, here and in every service below: a data machine is mounted over this
+    # folder on the host (datamachine/mount.py) and must show up in all of them.
+    - ./chachkalica/data:/app/data:rslave
+    # Read-only, at the trainer's path: a job sent to a build node ships the base
+    # weights it names from here (training/services/compute.py).
+    - ./models:/app/models:ro
+    # This front's SSH key, data machine settings and cache.
+    - ./front:/app/front
+    - /var/run/docker.sock:/var/run/docker.sock
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_started
+    yt-pot-server:
+      condition: service_started
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fleet
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: fleet
+    # Published on 5433 so it does not clash with a Postgres on the host.
+    # In-network clients still reach it as `postgres:5432`.
+    ports:
+      - "5433:5432"
+    volumes:
+      - fleet-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  # BotGuard-solving companion server for bgutil-ytdlp-pot-provider (see
+  # chachkalica/requirements.txt + videos/services/downloader.py). Mints the PO
+  # Token YouTube now requires on the actual videoplayback fetch — the JS
+  # runtime (deno, in the app image) only solves the separate sig/n challenge
+  # and isn't enough on its own. Internal-only: nothing outside the compose
+  # network needs to reach it.
+  yt-pot-server:
+    # The published image ships with no CA certificates (see yt_pot_server/Dockerfile) —
+    # a bare `image:` here would 500 on every PO Token request.
+    build: ./yt_pot_server
+    init: true
+    restart: unless-stopped
+    environment:
+      # Set to 0 only behind a TLS-inspecting proxy whose CA this container lacks
+      # (see also YT_DLP_NO_CHECK_CERTIFICATE).
+      NODE_TLS_REJECT_UNAUTHORIZED: ${YT_POT_TLS_REJECT_UNAUTHORIZED:-1}
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    # Threaded workers are not optional: the camera MJPEG endpoints hold a
+    # response open for as long as the operator watches, so a sync worker would
+    # be parked for the whole stream and the rest of the admin would hang until
+    # gunicorn's timeout killed it. Keep the gunicorn args on ONE line — a
+    # folded YAML scalar (>) preserves the newline before a *more indented*
+    # line, which would silently split the command and drop every flag after
+    # the break, leaving the defaults (1 sync worker, 30 s timeout).
+    command: >
+      sh -c "python manage.py front_start &&
+             python manage.py collectstatic --noinput &&
+             gunicorn fleetsite.wsgi:application --bind 0.0.0.0:9000 --workers 2 --worker-class gthread --threads 8 --timeout 120"
+    # Published on 9000 so it inherits the webhook's host port: Label Studio
+    # containers keep hitting http://host.docker.internal:9000/hook.
+    ports:
+      - "9000:9000"
+    # A runaway request must cost web, not the host: on 2026-11-30 video
+    # metrics scored inside gunicorn reached 24 GB, and the OOM killers took
+    # the RQ workers running video evals instead. Over the cap only web dies
+    # (and restarts); the positive score makes it the host's first pick too.
+    mem_limit: 8g
+    oom_score_adj: 500
+
+  # Scores finished video evals for the console (console/eval_metrics.py
+  # score_video_eval). Exactly ONE replica: one big test set peaks above
+  # 12 GB, so these must never run side by side. Capped so a scoring job that
+  # outgrows it kills only itself.
+  metrics-worker:
+    <<: *app
+    restart: unless-stopped
+    command: python manage.py rqworker metrics
+    mem_limit: 18g
+    oom_score_adj: 500
+
+  # Multiple replicas so a long-running job (e.g. a training/eval poll job,
+  # see training/jobs.py JOB_TIMEOUT) can't starve short jobs like annotator
+  # provisioning — RQ workers pull jobs off "default" one at a time each, so
+  # one busy worker no longer blocks the rest.
+  worker:
+    <<: *app
+    restart: unless-stopped
+    # --with-scheduler: runs jobs enqueued for later (the trash purge, trash/services.py).
+    command: python manage.py rqworker default --with-scheduler
+    # These drive long video evals and trainings: the last thing the kernel
+    # should kill when memory runs out (see web's oom_score_adj).
+    oom_score_adj: -500
+    deploy:
+      replicas: ${RQ_WORKER_REPLICAS:-3}
+
+  # GPU pool (training/services/scheduler.py). Each running training/eval holds
+  # one of these workers for its whole run (it follows the trainer), so keep at
+  # least one more replica than there are GPUs in the pool.
+  gpu-worker:
+    <<: *app
+    restart: unless-stopped
+    command: python manage.py rqworker gpu
+    deploy:
+      replicas: ${GPU_WORKER_REPLICAS:-5}
+
+  # The pool's loop: pings build nodes, re-attaches jobs whose worker died (a
+  # restart, this box rebooting), and starts queued jobs on free GPUs. All its
+  # state is in Postgres; restarting it at any time is safe.
+  scheduler:
+    <<: *app
+    restart: unless-stopped
+    command: python manage.py run_scheduler
+
+  # Holds the RTSP connections for registered cameras and refreshes their
+  # latest frame in Redis (see chachkalica/cameras/management/commands/
+  # stream_cameras.py and chachkalica/docs/camera-live-preview.md).
+  # Deliberately its own service rather than `<<: *app` — it only needs
+  # Postgres (to read Camera rows) and Redis, not the docker socket, data/
+  # mount, or trainer/SAM URLs the other app services use.
+  camera-workers:
+    build: ./chachkalica
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: fleet
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: fleet
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      # Which database and Redis to use, once attached to a data machine.
+      - ./front:/app/front:ro
+    command: python manage.py stream_cameras
+    restart: unless-stopped
+    # Lets a camera's rtsp_url point at host.docker.internal to reach a
+    # stream that's only tunneled/reachable from the host itself (e.g. an
+    # SSH -L port forward), the same way web/worker/trainer already can.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # Runs each camera's configured model over the frames camera-workers cached
+  # (see chachkalica/cameras/management/commands/infer_cameras.py and
+  # chachkalica/docs/camera-live-inference.md). Separate from camera-workers
+  # because it needs things that one deliberately does without: the shared
+  # data/ mount (each frame is handed to the trainer as a PATH — see the SHARED
+  # FILESYSTEM note above) and the trainer URL. It still needs no RTSP access,
+  # no docker socket, and no GPU of its own — the trainer owns the GPU.
+  camera-inference:
+    build: ./chachkalica
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: fleet
+      POSTGRES_USER: fleet
+      POSTGRES_PASSWORD: fleet
+      REDIS_URL: redis://redis:6379/0
+      # Host networking on the trainer: see TRAINING_SERVICE_URL in x-app.
+      TRAINING_SERVICE_URL: http://host.docker.internal:8201
+    volumes:
+      - ./chachkalica/data:/app/data:rslave
+      - ./front:/app/front:ro
+    command: python manage.py infer_cameras
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  trainer:
+    # Repo-root context so the image can hold BOTH friendy_chachkalica/ and
+    # chachak/ side by side — chachak (run by the /pipeline endpoint) imports
+    # friendy_chachkalica as a package from the repo root. See its Dockerfile.
+    build:
+      context: .
+      dockerfile: friendy_chachkalica/Dockerfile
+    # Host networking: NCCL (multi-GPU training across machines) must bind the
+    # real LAN address and accept connections on ephemeral ports, which bridge
+    # networking hides. The other services reach it via host.docker.internal.
+    network_mode: host
+    environment:
+      # Listens straight on the host. Keep in step with TRAINING_SERVICE_URL above.
+      FC_PORT: ${FC_PORT:-8201}
+      # Single-GPU safety: refuse a second concurrent launch with HTTP 409.
+      FC_MAX_CONCURRENT: ${FC_MAX_CONCURRENT:-1}
+      # Hugging Face weights (rtdetr/dfine ``from_pretrained`` repo ids) live in
+      # the MOUNTED data dir, not the container's own ~/.cache — this container
+      # recreates itself periodically and would otherwise lose the whole cache
+      # and re-fetch. Set HF_HUB_OFFLINE=1 on a machine without access to the hub,
+      # after copying the repos into the cache.
+      HF_HOME: /app/data/hf_cache
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      # Dump the Python stack of every thread to stderr (-> the run's service.log)
+      # on SIGSEGV/SIGABRT/etc. Without it a native crash (TensorRT, CUDA, torch)
+      # exits -11 with no trace of where it died.
+      PYTHONFAULTHANDLER: "1"
+      # ...and run training under gdb so that dump also carries the native (C)
+      # stack of every thread: faulthandler alone names only the Python frame
+      # that was active, not the library that crashed. See service.py.
+      FC_GDB_BACKTRACE: ${FC_GDB_BACKTRACE:-1}
+    # PyTorch DataLoader workers pass image batches through /dev/shm; Docker's
+    # default 64 MB is far too small. Bump higher for many workers / large batches.
+    shm_size: ${FC_SHM_SIZE:-2gb}
+    # No ports: with network_mode host the service listens on the host's FC_PORT
+    # (8201) directly; Django targets it as http://host.docker.internal:8201.
+    volumes:
+      # Same host data dir at the same container path as web/worker — see the
+      # SHARED FILESYSTEM note above. source/ stays writable for label promotion.
+      - ./chachkalica/data:/app/data:rslave
+      - ./models:/app/models:ro
+      # Nsight Systems, for the bundle benchmark's opt-in per-kernel profile. Mounted
+      # rather than baked into the image because it is ~1.1 GB, and read-only because
+      # nothing here writes to it. Point NSYS_HOST_DIR at whatever the host has (a CUDA
+      # toolkit install puts it under /opt/nvidia/nsight-systems/<version>).
+      #
+      # Nothing breaks if the path is wrong or absent: the harness looks for nsys, finds
+      # none, and records "Nsight profile unavailable" as a warning while every other
+      # measurement proceeds. Tracing works unprivileged; GPU performance counters
+      # (occupancy) do not and are deliberately never requested — see
+      # chachkalica/docs/bundle-benchmarks.md.
+      - ${NSYS_HOST_DIR:-/opt/nvidia/nsight-systems/2025.5.2}:/opt/nsight:ro
+    restart: unless-stopped
+
+    # ───────────────────────────────── GPU ─────────────────────────────────
+    # Requires the NVIDIA Container Toolkit on the host. Exposes the GPU(s);
+    # without it, device 'auto' falls back to CPU.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # A TensorRT build node on THIS box, for exercising the remote-build path
+  # without a second machine. Profile-gated: `docker compose up` does not start
+  # it, because the whole point of a build node is to run somewhere else, and on
+  # this box it would contend with `trainer` for the same GPU.
+  #
+  #   BUILDNODE_TOKEN=dev-token docker compose --profile buildnode up -d buildnode
+  #
+  # Deploy it for real with buildnode/docker-compose.yml on the target machine.
+  # See chachkalica/docs/build-nodes.md.
+  buildnode:
+    profiles: ["buildnode"]
+    build:
+      context: .
+      dockerfile: buildnode/Dockerfile
+    environment:
+      # Weak default on purpose — this service is opt-in, local, and throwaway.
+      # It is only safe BECAUSE the port below is bound to loopback. A required
+      # variable (${VAR:?}) would be stricter but breaks `docker compose config`
+      # for everyone even with the profile inactive, so the port is the control.
+      BUILDNODE_TOKEN: ${BUILDNODE_TOKEN:-dev-token}
+      BUILDNODE_PORT: 8300
+    ports:
+      # 127.0.0.1, unlike every other service here: a build node compiles
+      # arbitrary uploaded ONNX on the GPU, and this one ships a guessable token.
+      # Publishing it on the LAN would hand that to anyone who can reach the box.
+      # A REAL node (buildnode/docker-compose.yml) binds all interfaces and
+      # demands a real token instead.
+      - "127.0.0.1:${BUILDNODE_HOST_PORT:-8300}:8300"
+    volumes:
+      - buildnode-work:/var/lib/buildnode
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # The deploy target the VMS team runs: DeepStream 9.1 with in-process Triton
+  # 2.67 and TensorRT 10.16.0.72 (CUDA 13.2). Engines in the model repository
+  # must be built on that exact TensorRT, which is what the trainer and build
+  # node pin (friendy_chachkalica/requirements-trt.txt). Here to validate what we
+  # hand over: load the Triton model repository, run deepstream-app against
+  # test media, diff the detections against our own eval.
+  #
+  # Profile-gated like buildnode: it shares the one GPU with trainer, so it
+  # only runs when asked.
+  #
+  #   docker compose --profile deepstream up -d deepstream
+  #   docker compose exec deepstream bash          # deepstream-app, trtexec, perf_analyzer
+  #
+  # The model repository is the engine store under the export root
+  # (training/services/engines.py, the console's Engines tab): ds-eval builds the
+  # engines into /app/data/training/runs/exports/triton/model_repository and
+  # Triton reads the same files here. --model-control-mode=poll picks up a model
+  # dropped in or replaced there without a restart.
+  deepstream:
+    profiles: ["deepstream"]
+    image: nvcr.io/nvidia/deepstream:9.1-triton-multiarch
+    command:
+      - tritonserver
+      - --model-repository=/app/data/training/runs/exports/triton/model_repository
+      - --model-control-mode=poll
+      - --repository-poll-secs=15
+      - --strict-readiness=false
+      - --exit-on-error=false
+    working_dir: /app
+    volumes:
+      # Read-write: deepstream-app runs write their outputs under data/ too.
+      - ./chachkalica/data:/app/data:rslave
+      - ./models:/app/models:ro
+    ports:
+      # Loopback only: Triton has no auth. 8000 HTTP, 8001 gRPC, 8002 metrics.
+      - "127.0.0.1:${TRITON_HTTP_PORT:-8000}:8000"
+      - "127.0.0.1:${TRITON_GRPC_PORT:-8001}:8001"
+      - "127.0.0.1:${TRITON_METRICS_PORT:-8002}:8002"
+    # Triton's Python backend and DeepStream's nvinferserver pass tensors through
+    # shared memory; the 64 MB Docker default is far too small.
+    shm_size: 2gb
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  ds-eval:
+    # Video evals through DeepStream 9.1 — NVDEC decode, the model in Triton via
+    # nvinferserver (in-process), NvSORT tracking — writing the same prediction
+    # files the trainer path writes, plus each box's tracker id. Also compiles
+    # the TensorRT 10.16 engines it serves into the engine store under the export
+    # root (Django passes the path with each request; this env is the fallback),
+    # which is the repository handed to the VMS team. Django drives it over HTTP
+    # (videos/services/ds_eval.py); one eval at a time on this GPU.
+    build:
+      context: .
+      dockerfile: deepstream/Dockerfile
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      DS_EVAL_PORT: "8210"
+      DS_TRITON_REPO: /app/data/training/runs/exports/triton/model_repository
+    volumes:
+      - ./chachkalica/data:/app/data:rslave
+      - ./models:/app/models:ro
+      # Code is mounted so a runner change needs no image rebuild.
+      - ./deepstream:/app/deepstream:ro
+      - ./friendy_chachkalica:/app/friendy_chachkalica:ro
+    expose:
+      - "8210"
+    shm_size: 2gb
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  sam-backend:
+    # Grounding-DINO + SAM ML backend, folded in from its standalone
+    # ml_backends/sam/docker-compose.yml so it shares the same data mount as
+    # web/worker/trainer instead of an unrelated host path.
+    build:
+      context: ./chachkalica
+      dockerfile: ml_backends/sam/Dockerfile
+    environment:
+      SAM_CHECKPOINT: ${SAM_CHECKPOINT:-/app/models/sam_vit_b_01ec64.pth}
+      SAM_MODEL_TYPE: ${SAM_MODEL_TYPE:-vit_b}
+      SAM_DEVICE: ${SAM_DEVICE:-cuda}
+      SAM_MIN_AVAILABLE_RAM_GB: ${SAM_MIN_AVAILABLE_RAM_GB:-6}
+      # Same tree as web/worker/trainer (see SHARED FILESYSTEM note above), so
+      # a dataset image's meta.local_path can be a plain path relative to it.
+      SAM_DATA_ROOT: /app/data
+      SAM_OUTPUT: polygon
+      MODEL_DIR: /tmp/label-studio-ml
+      AUTO_UPDATE: ""
+    ports:
+      - "${SAM_HOST_PORT:-9090}:9090"
+    volumes:
+      - ./chachkalica/data:/app/data:rslave
+      # Not read-only: entrypoint.sh downloads the checkpoint here on first
+      # boot if it's missing. Same repo-root models/ dir the trainer mounts.
+      - ./models:/app/models
+    restart: unless-stopped
+    # ───────────────────────────────── GPU ─────────────────────────────────
+    # Shares the box's GPU with `trainer` — fine unless both run heavy work at
+    # the same time. Falls back to CPU automatically if no GPU is present
+    # (sam_ml_backend.py checks torch.cuda.is_available()).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  vlm-backend:
+    # Vision-language model backend for the VLM tab. One model warm at a time
+    # (see ml_backends/vlm/service.py); the worker hands it frame PATHS on the
+    # shared data mount, so it needs that mount and nothing else — no RTSP, no
+    # docker socket, no database.
+    build:
+      context: ./chachkalica
+      dockerfile: ml_backends/vlm/Dockerfile
+    environment:
+      # VLM weights are read from data/hf_cache/hub; the console only offers models
+      # already there. `manage.py fetch_vlm_weights` lists what is missing and the
+      # commands that download it. HF_HUB_OFFLINE=1 blocks access to the hub.
+      HF_HOME: /app/data/hf_cache
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+    ports:
+      - "${VLM_HOST_PORT:-9091}:9091"
+    volumes:
+      - ./chachkalica/data:/app/data:rslave
+    restart: unless-stopped
+    # ───────────────────────────────── GPU ─────────────────────────────────
+    # Now a THREE-way share with `trainer` and `sam-backend`. A resident 7B VLM
+    # alongside an active training run will OOM — run them one at a time.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  genaug-backend:
+    # Generative augmentation (FireRed-Image-Edit) for the "Generative
+    # augmentation" section. Same arrangement as vlm-backend: one model warm, a
+    # lock, image PATHS on the shared data mount. See ml_backends/genaug/.
+    build:
+      context: ./chachkalica
+      dockerfile: ml_backends/genaug/Dockerfile
+    environment:
+      HF_HOME: /app/data/hf_cache
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+      # FireRed at 4-bit still needs ~14 GB of VRAM, so it hands the GPU back
+      # to training this long after its last edit. 0 keeps it loaded.
+      GENAUG_IDLE_UNLOAD_S: ${GENAUG_IDLE_UNLOAD_S:-300}
+      # "none" = everything on the GPU: ~19 GB of VRAM peak on a 24 GB card,
+      # ~2 GB of host RAM. "model" = CPU offload for a 16 GB card, but it holds
+      # ~27 GB of host RAM (measured).
+      GENAUG_OFFLOAD: ${GENAUG_OFFLOAD:-none}
+    ports:
+      - "${GENAUG_HOST_PORT:-9092}:9092"
+    volumes:
+      - ./chachkalica/data:/app/data:rslave
+    restart: unless-stopped
+    # ───────────────────────────────── GPU ─────────────────────────────────
+    # A four-way share now (trainer, sam-backend, vlm-backend, this). FireRed
+    # refuses to load (HTTP 503) rather than OOM when the others hold the GPU.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  fleet-postgres:
+  buildnode-work:

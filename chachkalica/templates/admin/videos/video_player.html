@@ -1,0 +1,61 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block content %}
+<style>
+  #vp-stage { max-width: 960px; }
+  #vp-stage .vp-frame { position: relative; }
+  #vp-stage video { width: 100%; height: auto; border-radius: 6px; background: #000; display: block; }
+  #vp-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #vp-meta { margin: 8px 0; color: var(--body-quiet-color, #666); }
+  #vp-error { color: #ba2121; margin: 8px 0; }
+  #vp-labels { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+               margin: 10px 0 4px; font-size: 12px; color: var(--body-fg); }
+  #vp-labels .now { font-variant-numeric: tabular-nums; min-width: 190px; }
+  #vp-labels kbd { border: 1px solid var(--hairline-color, #ccc); border-radius: 3px; padding: 0 4px;
+                   font-size: 11px; }
+  #vp-strip { height: 14px; margin: 4px 0; cursor: pointer; border-radius: 3px;
+              background: var(--darkened-bg, #f0f0f0); }
+  #vp-strip svg { width: 100%; height: 100%; display: block; }
+  #vp-strip .has { fill: #e5484d; }
+  #vp-strip .head { stroke: var(--body-fg, #333); stroke-width: 2; }
+</style>
+
+<div id="vp-stage">
+  {% if exists %}
+    <div class="vp-frame">
+      <video id="vp-video" controls autoplay preload="metadata" playsinline>
+        <source src="{{ stream_url }}" type="video/mp4">
+        Your browser cannot play this video.
+      </video>
+      <canvas id="vp-overlay"></canvas>
+    </div>
+    {% if label_sources %}
+      <div id="vp-strip" title="Frames with a labelled box — click to seek"><svg id="vp-strip-svg"
+           viewBox="0 0 1000 10" preserveAspectRatio="none"></svg></div>
+      <div id="vp-labels">
+        <label><input type="checkbox" id="vp-show" checked> Show label boxes</label>
+        <label>Labels
+          <select id="vp-source">
+            {% for s in label_sources %}<option value="{{ forloop.counter0 }}">{{ s.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <span class="now" id="vp-now"></span>
+        <span><kbd>,</kbd> / <kbd>.</kbd> one frame back / forward</span>
+      </div>
+      {{ label_sources|json_script:"vp-label-data" }}
+    {% endif %}
+    <p id="vp-meta"><strong>{{ video.name }}</strong>
+      {% if video.filename %}· {{ video.filename }}{% endif %}
+      {% if video.negative_in_sets.exists %}· negative in {{ video.negative_in_sets.all|join:", " }}{% endif %}
+      {% if video.source_url %}· <a href="{{ video.source_url }}" target="_blank" rel="noopener">source</a>{% endif %}
+    </p>
+  {% else %}
+    <p id="vp-error">No file on disk for <strong>{{ video.name }}</strong>
+      (status: {{ video.status }}).{% if video.last_error %} {{ video.last_error }}{% endif %}</p>
+  {% endif %}
+</div>
+
+<p style="margin-top:12px"><a href="../" class="button cancel-link">Back to videos</a></p>
+{% if label_sources %}<script src="{% static 'videos/video_player.js' %}"></script>{% endif %}
+{% endblock %}

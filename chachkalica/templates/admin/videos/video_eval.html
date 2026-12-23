@@ -1,0 +1,108 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block content %}
+<p>Score a model over the {{ videos|length }} clip{{ videos|length|pluralize }} of
+<strong>{{ test_set.name }}</strong>. Nothing is rendered: every box the model returns down to
+the prediction floor is stored per frame, so reports can sweep the confidence and the alert
+rule afterwards without running the model again.</p>
+<details{% if videos|length <= 20 %} open{% endif %}>
+  <summary>{{ videos|length }} clip{{ videos|length|pluralize }}{% if negative_count %},
+    {{ negative_count }} negative{% endif %}</summary>
+  <ul>
+    {% for v in videos %}
+      <li>{{ v.name }}{% if v.negative %} — <em>negative</em> (every detection is a false alarm){% endif %}</li>
+    {% endfor %}
+  </ul>
+</details>
+<p class="help">Runs in the background — progress shows on the Video evals tab.</p>
+
+{# Re-posts the action without a model_source, which lands back on step 1. #}
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <p><input type="submit" class="button" value="← Change model type"></p>
+</form>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="model_source" value="{{ model_source }}">
+  <input type="hidden" name="apply" value="1">
+
+  {% include "admin/videos/_inference_fields.html" %}
+
+  {% comment %} The class-space check, as on the dataset eval form: leave it closed and
+     no class_map fields are posted, so labels score under their own names. {% endcomment %}
+  <div class="form-row" data-class-sync="{{ class_sync_url }}"
+       data-class-video-test-set="{{ test_set.pk }}">
+    <label>Classes:</label>
+    <p><input type="button" class="button" value="Check classes" data-class-button></p>
+    <div data-class-report
+         style="margin-top:8px;font-family:monospace;font-size:11px;line-height:1.6"></div>
+    <div data-class-table style="font-size:11px"></div>
+    <p class="help">
+      {% if test_set_classes %}
+        Labels are scored against predictions <strong>by class name</strong>. This test set
+        labels {{ test_set_classes|join:", " }}; a model that names its classes differently
+        finds nothing. Press <strong>Check classes</strong> and map each one onto a class the
+        model predicts (several may share one — <code>Handgun</code> and
+        <code>Machine_Gun</code> onto a single-class <code>gun</code> detector), or drop it.
+      {% else %}
+        This test set lists no classes, so there is nothing to compare or map.
+      {% endif %}
+    </p>
+  </div>
+
+  <div class="form-row">
+    <label for="prediction_floor">Prediction floor:</label>
+    <input type="number" name="prediction_floor" id="prediction_floor"
+           min="0" max="1" step="0.001" value="{{ values.prediction_floor }}" required>
+    <p class="help">Lowest confidence stored. Reports can sweep down to here without
+    re-running; lower keeps more of the curve at the cost of bigger prediction files.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="frame_stride">Frame stride:</label>
+    <input type="number" name="frame_stride" id="frame_stride" min="1"
+           value="{{ values.frame_stride }}" required>
+    <p class="help"><strong>Standard: 3 — 10 detections a second on a 30 fps clip, the rate
+    production runs at.</strong> Keep new runs on it so they compare with each other; runs
+    queued before 2026-12-03 keep the stride they ran at and are not re-run.
+    Score every Nth frame. Frames in
+    between are not filled in — reports use only the frames the model actually saw, at their
+    real timestamps. Pipelines run the model several times per frame, so keep this up for
+    anything but <code>raw</code>.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="backend">Run with:</label>
+    <select name="backend" id="backend">
+      <option value="auto" {% if not values.backend or values.backend == "auto" %}selected{% endif %}>auto — DeepStream when it can, else the trainer</option>
+      <option value="deepstream" {% if values.backend == "deepstream" %}selected{% endif %}>DeepStream</option>
+      <option value="trainer" {% if values.backend == "trainer" %}selected{% endif %}>trainer (PyTorch)</option>
+    </select>
+    <p class="help">DeepStream runs the model the way production will: decoded on the GPU,
+    as a TensorRT 10.16 engine in Triton, with the NvSORT tracker on every frame, and stores
+    each box's track id, so the alerts page can count k of n per tracked object. It takes
+    trained models on the <code>raw</code> pipeline on this machine; anything else runs on the
+    trainer.</p>
+  </div>
+
+  {% include "admin/training/_run_on.html" %}
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Queue evaluation">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+{% include "admin/videos/_inference_scripts.html" %}
+<script src="{% static 'training/class_sync.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .vcr { max-width: 1400px; }
+  .vcr .meta { color: var(--body-quiet-color, #666); margin: 4px 0; }
+  .vcr .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    padding: 10px 12px; margin: 10px 0; border: 1px solid var(--hairline-color, #ddd);
+    border-radius: 6px; background: var(--darkened-bg, #f8f8f8);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .vcr .toolbar label { font-weight: 600; margin-right: 4px; }
+  .vcr .toolbar input[type=range] { vertical-align: middle; width: 140px; }
+  .vcr .toolbar .grow { flex: 1; }
+  .vcr .status-error { color: #ba2121; }
+  .vcr .frame {
+    display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 14px;
+    border: 1px solid var(--hairline-color, #ddd); border-radius: 6px; padding: 12px;
+    margin: 12px 0; background: var(--body-bg, #fff);
+  }
+  @media (max-width: 900px) { .vcr .frame { grid-template-columns: 1fr; } }
+  .vcr .frame.done { opacity: .55; }
+  .vcr .stage { position: relative; line-height: 0; align-self: start; }
+  .vcr .stage img { width: 100%; height: auto; border-radius: 4px; background: #111; }
+  .vcr .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .vcr .stage text { font: 600 13px system-ui, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 3px; fill: #fff; }
+  .vcr .stage .hl { stroke-width: 5; }
+  .vcr .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+  .vcr .head .name { font-weight: 600; word-break: break-all; }
+  .vcr .head .sub { color: var(--body-quiet-color, #888); font-size: 12px; white-space: nowrap; }
+  .vcr .items { list-style: none; margin: 0; padding: 0; }
+  .vcr .item {
+    display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: center;
+    padding: 6px 4px; border-bottom: 1px solid var(--hairline-color, #eee); font-size: 13px;
+  }
+  .vcr .item.below { display: none; }
+  .vcr .item:hover { background: var(--darkened-bg, #f6f6f6); }
+  .vcr .conf {
+    font-variant-numeric: tabular-nums; font-weight: 700; text-align: center;
+    border-radius: 10px; padding: 1px 0; font-size: 12px; color: #fff; background: #888;
+  }
+  .vcr .conf.hi { background: #15803d; }
+  .vcr .conf.mid { background: #b45309; }
+  .vcr .conf.lo { background: #6b7280; }
+  .vcr .what .k { color: var(--body-quiet-color, #777); }
+  .vcr .what .from { text-decoration: line-through; color: #b91c1c; }
+  .vcr .what .to { color: #15803d; font-weight: 600; }
+  .vcr .seg { display: inline-flex; border: 1px solid var(--hairline-color, #ccc); border-radius: 5px; overflow: hidden; }
+  .vcr .seg button {
+    border: 0; padding: 3px 9px; cursor: pointer; font-size: 12px;
+    background: var(--body-bg, #fff); color: var(--body-fg, #333);
+  }
+  .vcr .seg button.on.keep { background: #475569; color: #fff; }
+  .vcr .seg button.on.vlm { background: #15803d; color: #fff; }
+  .vcr .seg button.on.custom { background: #7c3aed; color: #fff; }
+  .vcr .custom-edit { grid-column: 1 / -1; }
+  .vcr .custom-edit:empty { display: none; }
+  .vcr .editor { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center;
+                 padding: 4px 0 2px 54px; }
+  .vcr .editor .opt { font-size: 12px; white-space: nowrap; }
+  .vcr .editor input[type=number] { width: 4em; }
+  .vcr .editor input[type=text] { min-width: 16em; }
+  .vcr .seg button:disabled { cursor: default; }
+  .vcr .foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .vcr .foot .msg { font-size: 12px; }
+  .vcr .foot .flag { font-size: 12px; cursor: pointer; user-select: none; }
+  .vcr .frame.flagged { border-color: #d97706; box-shadow: inset 4px 0 0 #d97706; }
+  .vcr .frame.done.flagged { opacity: 1; }
+  .vcr .flag-badge {
+    display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 9px;
+    background: #d97706; color: #fff; font-size: 11px; font-weight: 700;
+  }
+  .vcr .empty { padding: 30px; text-align: center; color: var(--body-quiet-color, #888); }
+  .vcr .err { color: #ba2121; font-size: 12px; white-space: pre-wrap; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="vcr" id="vcr">
+  <p class="meta">
+    <b>{{ run.dataset_name_snapshot }}</b> · {% if run.label_source == "source" %}<b>source labels</b>{% else %}annotator <b>{{ run.annotator_snapshot }}</b> (Label Studio){% endif %}
+    · {{ run.model_label_snapshot }}
+    · {% if run.propose_new_boxes %}proposes new boxes{% else %}no new boxes{% endif %}
+    · <a href="{{ back_url }}">all runs</a>
+  </p>
+  <p class="meta">
+    Accepted corrections go into
+    {% if run.output_annotator %}<b>{{ run.output_annotator.username }}</b>{% else %}this run's own label set{% endif %}
+    {% if run.output_dir %}(<code>{{ run.output_dir }}</code>){% endif %}
+    — the reviewed labels are never changed. Pick it as annotator output for training, preview or eval.
+  </p>
+  <p class="meta">
+    status: <strong id="vcr-status">{{ run.status }}</strong>
+    · <span id="vcr-progress"></span>
+    <span id="vcr-lasterror" class="status-error"></span>
+    {% if not run.is_terminal %}
+    <form method="post" action="{{ cancel_url }}" style="display:inline" id="vcr-cancel">
+      {% csrf_token %}<button type="submit" class="button">Stop</button>
+    </form>
+    {% endif %}
+  </p>
+
+  <div class="toolbar">
+    <span><label for="vcr-show">Show</label>
+      <select id="vcr-show">
+        <option value="open">to review</option>
+        <option value="applied">applied</option>
+        <option value="flagged">flagged for review</option>
+        <option value="errors">errors / stale</option>
+        <option value="all">all frames</option>
+      </select></span>
+    <span><label for="vcr-sort">Sort</label>
+      <select id="vcr-sort">
+        <option value="confidence">VLM confidence</option>
+        <option value="image">file name</option>
+      </select></span>
+    <span><label for="vcr-min">Min confidence</label>
+      <input type="range" id="vcr-min" min="0" max="100" step="5" value="0">
+      <b id="vcr-min-v">0%</b></span>
+    <button type="button" class="button" id="vcr-accept-all"
+            title="Pick the VLM's answer on every shown proposal at or above the min confidence">Use VLM for all shown</button>
+    <button type="button" class="button" id="vcr-keep-all">Keep annotator for all</button>
+    <span class="grow"></span>
+    <span id="vcr-saved" class="meta"></span>
+    <button type="button" class="button default" id="vcr-apply-all"
+            title="Write every shown frame's choices back to its labels">Apply all shown frames</button>
+  </div>
+
+  <div id="vcr-frames"></div>
+  <p id="vcr-more" style="display:none"><button type="button" class="button">Load more</button></p>
+</div>
+
+<input type="hidden" id="vcr-csrf" value="{{ csrf_token }}">
+{{ page_config|json_script:"vcr-config" }}
+<script src="{% static 'vlm/correction_review.js' %}"></script>
+{% endblock %}

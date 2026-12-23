@@ -1,0 +1,1 @@
+import{a6 as n,a7 as e}from"./index-pCe5BtnA.js";function d(t,r,s,a){const o=n(t,r)??s;return a==null?e.list(o,r):e.detail(o,r,a)}const i="rounded-md border border-graphite-800 bg-graphite-900";export{i as P,d as r};

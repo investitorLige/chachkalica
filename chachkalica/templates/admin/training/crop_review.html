@@ -1,0 +1,134 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .cr-bar { display:flex; flex-wrap:wrap; gap:.5em; align-items:center; margin:.6em 0; }
+  .cr-bar a { padding:.25em .7em; border:1px solid var(--hairline-color, #ccc); border-radius:4px;
+              text-decoration:none; }
+  .cr-bar a.active { background:var(--primary, #417690); color:#fff; border-color:transparent; }
+  .cr-stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(11em, 1fr)); gap:.5em;
+              margin:.8em 0 1.2em; }
+  .cr-stat { border:1px solid var(--hairline-color, #ddd); border-radius:6px; padding:.5em .7em; }
+  .cr-stat b { display:block; font-size:1.4em; }
+  .cr-stat span { color:var(--body-quiet-color, #666); font-size:.85em; }
+  .cr-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
+  .cr-card { border:1px solid var(--hairline-color, #ddd); border-radius:6px; overflow:hidden;
+             font-size:11px; }
+  .cr-card.full { border-color:#a855f7; }
+  .cr-img { position:relative; background:#111; }
+  .cr-img img { display:block; width:100%; height:auto; }
+  .cr-box { position:absolute; border:2px solid #22c55e; box-sizing:border-box; pointer-events:none; }
+  .cr-box span { position:absolute; left:-2px; top:-15px; background:#22c55e; color:#000;
+                 font-size:10px; padding:0 3px; white-space:nowrap; }
+  .cr-meta { padding:.35em .5em; line-height:1.5; word-break:break-all; }
+  .cr-tag { display:inline-block; padding:0 .4em; border-radius:3px; background:#eee; color:#333; }
+  .cr-tag.full { background:#a855f7; color:#fff; }
+  .cr-tag.lossy { background:#f97316; color:#fff; }
+  .cr-decide { display:flex; gap:.6em; align-items:center; padding:.8em; margin:.8em 0;
+               border:1px solid #a855f7; border-radius:6px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<p>
+  Run #{{ run.pk }} — {{ run }} · status {{ status_badge_html }}
+  · <a href="{{ changelist_url }}">Back to training runs</a>
+</p>
+
+{% if awaiting_review %}
+  <form method="post" class="cr-decide">
+    {% csrf_token %}
+    <span>These crops are what the model will be trained on. Approve to start training on them.</span>
+    <button type="submit" name="decision" value="approve" class="button default">Approve &amp; start training</button>
+    <button type="submit" name="decision" value="reject" class="button"
+            onclick="return confirm('Delete these crops and stop the run?');">Reject</button>
+  </form>
+{% endif %}
+
+{% if not datasets %}
+  <p>No person crops on disk for this run.
+    {% if run.status == "cropping" %}The crop stage is still running; reload in a bit.
+    {% else %}They are built when the run is launched, and cleared once training finishes.{% endif %}
+  </p>
+{% else %}
+  <div class="cr-bar">
+    <strong>Dataset:</strong>
+    {% for d in datasets %}
+      <a href="{{ d.query }}" class="{% if d.active %}active{% endif %}">{{ d.role }} · {{ d.name }}</a>
+    {% endfor %}
+  </div>
+
+  {% with s=selected.summary %}
+  <div class="cr-stats">
+    <div class="cr-stat"><b>{{ s.frames|default:"?" }}</b><span>source frames</span></div>
+    <div class="cr-stat"><b>{{ s.frames_with_people|default:"0" }}</b><span>frames with people</span></div>
+    <div class="cr-stat"><b>{{ s.frames_without_people|default:"0" }}</b><span>frames with no person
+      ({% if s.full_frame_fallback %}kept whole{% else %}dropped{% endif %})</span></div>
+    <div class="cr-stat"><b>{{ s.person_crops|default:"0" }}</b><span>person crops</span></div>
+    <div class="cr-stat"><b>{{ s.full_frames|default:"0" }}</b><span>whole-frame samples</span></div>
+    <div class="cr-stat"><b>{{ s.labels_dropped|default:"0" }} / {{ s.labels_total|default:"0" }}</b>
+      <span>labels dropped (outside every crop)</span></div>
+    <div class="cr-stat"><b>{{ s.frames_with_dropped_labels|default:"0" }}</b><span>frames that lost labels</span></div>
+  </div>
+  {% endwith %}
+
+  <div class="cr-bar">
+    <strong>Show:</strong>
+    {% for f in filters %}
+      <a href="{{ f.query }}" class="{% if f.active %}active{% endif %}">{{ f.label }}</a>
+    {% endfor %}
+    <span>{{ matched }} sample(s) · page {{ page }} / {{ pages }}</span>
+    {% if prev_query %}<a href="{{ prev_query }}">← prev</a>{% endif %}
+    {% if next_query %}<a href="{{ next_query }}">next →</a>{% endif %}
+  </div>
+
+  <div class="cr-grid">
+    {% for card in cards %}
+      <div class="cr-card{% if card.entry.full_frame %} full{% endif %}">
+        <div class="cr-img" data-boxes="{{ card.boxes_json }}">
+          <img src="{{ card.image_url }}" loading="lazy" alt="">
+        </div>
+        <div class="cr-meta">
+          {% if card.entry.full_frame %}<span class="cr-tag full">whole frame</span>
+          {% else %}<span class="cr-tag">person crop</span>{% endif %}
+          <span class="cr-tag">{{ card.entry.labels }} label(s)</span>
+          {% if card.entry.source_labels_dropped %}
+            <span class="cr-tag lossy" title="labels in the source frame outside every person crop">
+              frame lost {{ card.entry.source_labels_dropped }}/{{ card.entry.source_labels }}</span>
+          {% endif %}
+          <div title="{{ card.entry.source_image_path }}">{{ card.source_name }}</div>
+          <div>{{ card.entry.crop_size.0 }}×{{ card.entry.crop_size.1 }} @ ({{ card.entry.offset.0 }}, {{ card.entry.offset.1 }})</div>
+        </div>
+      </div>
+    {% empty %}
+      <p>No samples match this filter.</p>
+    {% endfor %}
+  </div>
+
+  <div class="cr-bar">
+    {% if prev_query %}<a href="{{ prev_query }}">← prev</a>{% endif %}
+    {% if next_query %}<a href="{{ next_query }}">next →</a>{% endif %}
+  </div>
+{% endif %}
+
+<script>
+  // Overlay each crop's YOLO labels (normalized cx/cy/w/h) as percentage boxes,
+  // so they track the thumbnail at any size.
+  document.querySelectorAll(".cr-img[data-boxes]").forEach(function (holder) {
+    var boxes = [];
+    try { boxes = JSON.parse(holder.dataset.boxes || "[]"); } catch (e) { return; }
+    boxes.forEach(function (b) {
+      var el = document.createElement("div");
+      el.className = "cr-box";
+      el.style.left = ((b.cx - b.w / 2) * 100) + "%";
+      el.style.top = ((b.cy - b.h / 2) * 100) + "%";
+      el.style.width = (b.w * 100) + "%";
+      el.style.height = (b.h * 100) + "%";
+      var label = document.createElement("span");
+      label.textContent = b.name;
+      el.appendChild(label);
+      holder.appendChild(el);
+    });
+  });
+</script>
+{% endblock %}

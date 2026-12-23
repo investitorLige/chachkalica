@@ -1,0 +1,165 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Preview model <strong>{{ model.name }}</strong> ({{ model.arch }}) on a dataset — run
+inference image-by-image and see the predicted boxes drawn on each picture. Nothing is saved.</p>
+<p class="help">The checkpoint and training class space come from
+<code>{{ model.checkpoint_path }}</code>. Pick <em>Raw model</em> to run the model directly on the
+whole image, or a <strong>chachak pipeline</strong> (tiling / people-crop). Detector-based
+pipelines (<code>people_detect_first</code> / <code>batch_people</code>) need a detector
+checkpoint; tiling fields are optional. Set a label source to overlay ground-truth boxes.</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label for="dataset">Dataset:</label>
+    <select name="dataset" id="dataset" required>
+      <option value="">— select a dataset —</option>
+      {% for d in datasets %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+    </select>
+    <p class="help">The dataset whose images will be previewed.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="pipeline">Pipeline:</label>
+    <select name="pipeline" id="pipeline" required>
+      {% for value, label in pipeline_choices %}<option value="{{ value }}"{% if value == pipeline_defaults.pipeline %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <p class="help">Defaults to the pipeline this model was trained through (its recorded
+    pipeline metadata) — the fields below update to show only that pipeline's settings.
+    Override them to preview the model served a different way.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ detector_pipelines }} {{ chain_pipelines }}">
+    <label for="detector_checkpoint">Detector checkpoint:</label>
+    <input type="text" name="detector_checkpoint" id="detector_checkpoint" size="60"
+           value="{{ pipeline_defaults.detector_checkpoint|default:'' }}">
+    <p class="help">Path to the person-detector checkpoint. Required for
+    <code>people_detect_first</code> and <code>batch_people</code> (and any chain that
+    includes them).</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ detector_pipelines }} {{ chain_pipelines }}">
+    <label for="detector_expand_ratio">Person-box expand ratio:</label>
+    <input type="number" name="detector_expand_ratio" id="detector_expand_ratio"
+           min="0" max="10" step="0.01"
+           value="{{ pipeline_defaults.detector_expand_ratio|default:'' }}">
+    <p class="help">Grow each detected person box by this fraction before cropping. Blank
+    uses chachak's default.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ detector_pipelines }} {{ chain_pipelines }}">
+    <label for="detector_min_box_size">Person-crop minimum size (px):</label>
+    <input type="number" name="detector_min_box_size" id="detector_min_box_size"
+           min="0" step="1"
+           value="{{ pipeline_defaults.detector_min_box_size|default:'' }}">
+    <p class="help">Grow person crops smaller than this instead of dropping them. Only used
+    by <code>people_detect_first</code>.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ chain_pipelines }}">
+    <label for="chain">Chain:</label>
+    <input type="text" name="chain" id="chain" size="60"
+           placeholder="e.g. batch_detect, people_detect_first"
+           value="{{ pipeline_defaults.chain|default:'' }}">
+    <p class="help">Ordered, comma-separated pipeline names to run in sequence and merge.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ tiling_pipelines }}">
+    <label for="tile_size_px">Tile size (px):</label>
+    <input type="number" name="tile_size_px" id="tile_size_px" min="1" step="1"
+           value="{{ pipeline_defaults.tile_size_px|default:'' }}">
+    <p class="help">Fixed square tile size — overrides the two percentages below. Set to the
+    resolution the model was trained at to preserve its native pixel scale.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ tiling_pipelines }}">
+    <label for="tile_width_pct">Tile width %:</label>
+    <input type="number" name="tile_width_pct" id="tile_width_pct" min="1" max="100" step="1"
+           value="{{ pipeline_defaults.tile_width_pct|default:'' }}">
+    <p class="help">Tile width as a percent (1–100) of each image's width. Leave blank to use chachak's default.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ tiling_pipelines }}">
+    <label for="tile_height_pct">Tile height %:</label>
+    <input type="number" name="tile_height_pct" id="tile_height_pct" min="1" max="100" step="1"
+           value="{{ pipeline_defaults.tile_height_pct|default:'' }}">
+    <p class="help">Tile height as a percent (1–100) of each image's height. Leave blank to use chachak's default.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ tiling_pipelines }}">
+    <label for="overlap">Tile overlap:</label>
+    <input type="number" name="overlap" id="overlap" min="0" max="0.99" step="0.05"
+           value="{{ pipeline_defaults.overlap|default:'' }}">
+    <p class="help">Fraction (0–1) by which adjacent tiles overlap. Leave blank for the default.</p>
+  </div>
+
+  <div class="form-row" data-pipelines="{{ merging_pipelines }}">
+    <label for="merge_nms_iou">Merge NMS IoU:</label>
+    <input type="number" name="merge_nms_iou" id="merge_nms_iou"
+           min="0" max="1" step="0.05"
+           value="{{ pipeline_defaults.merge_nms_iou|default:'' }}">
+    <p class="help">Class-aware NMS IoU used to merge the predictions made across tiles /
+    person crops back into one set of boxes. Blank uses chachak's default.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="score">Confidence floor:</label>
+    <input type="number" name="score" id="score" min="0" max="1" step="0.01" value="0.05">
+    <p class="help">Minimum prediction confidence shown in the preview.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="label_source">Ground-truth label source:</label>
+    <select name="label_source" id="label_source">
+      <option value="">— none —</option>
+      {% for value, label in label_source_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <p class="help">Optional labels to overlay in the viewer.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="annotator">Annotator:</label>
+    <select name="annotator" id="annotator">
+      <option value="">—</option>
+      {% for a in annotators %}<option value="{{ a.pk }}">{{ a.username }}</option>{% endfor %}
+    </select>
+    <p class="help">Only used when the ground-truth label source is annotator output.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="explicit_labels_path">Explicit labels path:</label>
+    <input type="text" name="explicit_labels_path" id="explicit_labels_path" size="60">
+    <p class="help">Only used when the ground-truth label source is explicit path.</p>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Open preview">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+<script>
+  // Show only the fields the selected preview pipeline uses. Raw model preview
+  // hides all pipeline-specific rows. Rows opt in via data-pipelines.
+  (function () {
+    var sel = document.getElementById("pipeline");
+    var rows = document.querySelectorAll("[data-pipelines]");
+    function sync() {
+      var current = sel.value;
+      rows.forEach(function (row) {
+        var allowed = row.getAttribute("data-pipelines").split(/\s+/);
+        row.style.display = allowed.indexOf(current) !== -1 ? "" : "none";
+      });
+    }
+    sel.addEventListener("change", sync);
+    sync();
+  })();
+</script>
+{% endblock %}

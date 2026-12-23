@@ -1,0 +1,242 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_charts.css' %}">
+<style>
+  .vea { max-width: 1180px; }
+  .vea .meta { font-size: 12px; color: var(--body-quiet-color); margin: 4px 0 10px; }
+  .vea .meta b { color: var(--body-fg); font-weight: 600; }
+  .vea .rule { display: grid; gap: 10px 22px; align-items: end;
+               grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .vea .rule label { display: block; font-size: 11px; color: var(--body-quiet-color);
+                     margin-bottom: 3px; }
+  .vea .rule .val { color: var(--body-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .vea .rule input[type=range] { width: 100%; }
+  .vea .rule input[type=number] { width: 70px; }
+  .vea .classes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px;
+                  color: var(--body-fg); margin-top: 10px; }
+  .vea .classes label { font-weight: normal; }
+  .vea .tiles { display: grid; gap: 12px; margin: 12px 0;
+                grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .vea .tile { border: 1px solid var(--tgc-card-border); border-radius: 8px;
+               background: var(--tgc-card-bg); padding: 10px 14px; }
+  .vea .tile .k { font-size: 11px; color: var(--body-quiet-color); }
+  .vea .tile .v { font-size: 22px; font-weight: 600; color: var(--body-fg);
+                  font-variant-numeric: tabular-nums; }
+  .vea .tile .s { font-size: 11px; color: var(--body-quiet-color); }
+  .vea table.clips { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .vea table.clips th { text-align: left; color: var(--body-quiet-color); font-weight: 500; }
+  .vea table.clips td, .vea table.clips th { padding: 5px 8px;
+                  border-bottom: 1px solid var(--tgc-card-border); vertical-align: middle; }
+  .vea table.clips td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .vea table.clips th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+  .vea table.clips th[data-sort]:hover { color: var(--body-fg); }
+  .vea table.clips th.sorted { color: var(--body-fg); }
+  .vea table.clips th.num { text-align: right; }
+  .vea .tgc-card details.vea-sec { margin: 0; }
+  .vea .tgc-card details.vea-sec > summary { list-style: none; cursor: pointer; font-size: inherit;
+                  color: var(--body-fg); display: flex; align-items: center; gap: 6px; }
+  .vea .tgc-card details.vea-sec > summary::-webkit-details-marker { display: none; }
+  .vea .tgc-card details.vea-sec > summary::before { content: "▸"; font-size: 11px;
+                  color: var(--body-quiet-color); transition: transform .15s; }
+  .vea .tgc-card details.vea-sec[open] > summary::before { transform: rotate(90deg); }
+  .vea .tgc-card details.vea-sec > summary h3 { margin: 0; }
+  .vea table.clips tr.sel td { background: var(--tgc-soft-bg); }
+  .vea .strip { position: relative; height: 70px; cursor: pointer; margin: 4px 0 2px; }
+  .vea .strip svg { width: 100%; height: 100%; display: block; }
+  .vea .strip .peak { fill: none; stroke: var(--tgc-series-1); stroke-width: 1.5; }
+  .vea .strip .thr { stroke: var(--body-quiet-color); stroke-dasharray: 4 3; stroke-width: 1; }
+  .vea .strip .ev { fill: var(--tgc-series-2); opacity: 0.35; }
+  .vea .strip .err { stroke: var(--tgc-series-8); stroke-width: 1; }
+  .vea .strip .inc-hit { fill: var(--tgc-series-3); }
+  .vea .strip .inc-miss { fill: var(--tgc-series-8); }
+  .vea .strip .cursor { stroke: var(--body-fg); stroke-width: 1; }
+  .vea .strip-axis { display: flex; justify-content: space-between; font-size: 10px;
+                     color: var(--body-quiet-color); font-variant-numeric: tabular-nums; }
+  .vea .tip { position: absolute; pointer-events: none; font-size: 11px; padding: 3px 7px;
+              border-radius: 4px; background: var(--tgc-soft-bg); color: var(--body-fg);
+              border: 1px solid var(--tgc-card-border); white-space: nowrap; display: none;
+              z-index: 3; }
+  .vea .player { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
+  .vea .player video { width: 100%; display: block; }
+  .vea .player canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+                        pointer-events: none; }
+  .vea .events { display: grid; gap: 10px; margin-top: 10px;
+                 grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .vea .event { border: 1px solid var(--tgc-card-border); border-radius: 6px; overflow: hidden;
+                background: var(--tgc-soft-bg); cursor: pointer; font-size: 11px;
+                color: var(--body-fg); }
+  .vea .event:hover { border-color: var(--link-fg); }
+  .vea .event img { width: 100%; display: block; aspect-ratio: 16 / 9; object-fit: cover;
+                    background: #000; }
+  .vea .event .cap { padding: 5px 8px; line-height: 1.45; }
+  .vea .event .cap .q { color: var(--body-quiet-color); }
+  .vea .empty { font-size: 12px; color: var(--body-quiet-color); padding: 18px 0; }
+  .vea .error { color: var(--tgc-series-8); font-size: 12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="vea" id="vea"
+     data-data-url="{{ data_url }}" data-frames-url="{{ frames_url }}"
+     data-thumb-url="{{ thumb_url }}" data-stream-url="{{ stream_url }}"
+     data-rules-url="{{ rules_url }}" data-default-variants="{{ default_variants }}"
+     data-conf="{{ run.score_threshold }}" data-floor="{{ run.prediction_floor }}"
+     data-gt-default="{{ gt_choices.0.0|default:'' }}"
+     data-segments-url="{% url 'admin:videos_video_segments' 0 %}">
+
+  <p class="meta">
+    <b>{{ run.model_label }}</b> [{{ run.pipeline }}] on
+    <b>{{ run.test_set_name_snapshot|default:"videos" }}</b> ·
+    every {{ run.frame_stride }}{% if run.frame_stride == 1 %}st{% else %}th{% endif %} frame ·
+    stored down to confidence {{ run.prediction_floor }} ·
+    status {{ run.get_status_display }} ·
+    <a href="{{ change_url }}">run details</a>
+  </p>
+  {% if scoring_links %}
+  <p class="meta">Per-frame accuracy against labelled boxes (mAP, precision and recall by clip,
+    track, brightness, box size…):
+    {% for link in scoring_links %}<a class="button vea-scoring" href="{{ link.url }}">{{ link.label }}</a> {% endfor %}
+  </p>
+  {% endif %}
+
+  <div class="tgc-card">
+    <h3>Alert rule</h3>
+    <p class="sub">A frame is <i>positive</i> when it holds a box of a chosen class at the
+      confidence, covering at least the minimum area. An alert <i>fires</i> while at least
+      k of the last n scored frames are positive; firing frames make one event, and events
+      closer than the gap merge into one. Everything below is recomputed from the stored
+      predictions — the model is not run again.</p>
+    <div class="rule">
+      <div>
+        <label for="r-conf">Confidence ≥ <span class="val" id="v-conf"></span></label>
+        <input type="range" id="r-conf" min="{{ run.prediction_floor }}" max="0.99" step="0.01">
+      </div>
+      <div>
+        <label for="r-k">k of n frames: <span class="val" id="v-window"></span></label>
+        <input type="number" id="r-k" min="1" value="1"> of
+        <input type="number" id="r-n" min="1" value="1">
+      </div>
+      <div>
+        <label for="r-gap">Merge events closer than <span class="val" id="v-gap"></span></label>
+        <input type="range" id="r-gap" min="0" max="30" step="0.5" value="0">
+      </div>
+      <div>
+        <label for="r-area">Minimum box area <span class="val" id="v-area"></span></label>
+        <input type="range" id="r-area" min="0" max="0.1" step="0.0005" value="0">
+      </div>
+      <div title="How much a prediction must overlap a labelled box to count as finding it. Moves the Tracks section only: alerts are matched to incidents in time, not by box.">
+        <label for="r-iou">Match IoU ≥ <span class="val" id="v-iou"></span> <span class="s">(tracks)</span></label>
+        <input type="range" id="r-iou" min="0.05" max="0.95" step="0.05" value="0.5">
+      </div>
+    </div>
+    <div class="classes" id="classes"></div>
+    <div class="classes">
+      <label for="r-gt">Ground truth:</label>
+      <select id="r-gt">
+        <option value="">none — alerts and negative clips only</option>
+        {% for value, label in gt_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+      {% if not gt_choices %}<span class="s">Mark incidents on the clips (Videos → Mark
+        incidents) or label the test set in Label Studio and sync it, to score alerts against
+        what really happened.</span>{% endif %}
+    </div>
+    <p class="error" id="rule-error"></p>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="tgc-grid">
+    <div class="tgc-card">
+      <h3>False alarms per hour against confidence</h3>
+      <p class="sub">Negative clips only, under the current k-of-n, gap, size and classes.
+        The marked point is the current confidence.</p>
+      <div class="tgc-plot" id="sweep-wrap"><canvas id="sweep"></canvas></div>
+    </div>
+    <div class="tgc-card">
+      <h3>False alarms by class</h3>
+      <p class="sub">Events on negative clips each class took part in — one event can count
+        for several classes.</p>
+      <div id="by-class"></div>
+    </div>
+  </div>
+
+  <div class="tgc-card wide" style="margin-bottom:16px">
+    <details class="vea-sec" open><summary><h3>Compare k-of-n rules</h3></summary>
+    <p class="sub">The confidence sweep drawn once per rule, with the class and size filters
+      above. Write rules as <code>k/n</code>, or <code>k/n@gap</code> to set a merge gap in
+      seconds for that rule (otherwise it uses the gap above); the rule on screen is always
+      drawn, thicker. <b>False alarm events</b> can fall as the window grows, because a longer
+      window merges nearby alerts into one and stretches some into a real incident;
+      <b>time in false alarms</b> — the share of quiet footage spent in alerts that
+      overlap no incident — shows how noisy a rule really is. An alert that catches an
+      incident is never false, its run-up and tail included. Scored over negative clips, plus the empty stretches of
+      labelled clips when a ground truth is picked. Click a point to use that rule.</p>
+    <div class="classes" style="align-items:center">
+      <label for="cmp-variants">Rules:</label>
+      <input type="text" id="cmp-variants" style="width:260px" spellcheck="false">
+      <label for="cmp-metric">Show:</label>
+      <select id="cmp-metric">
+        <option value="per_hour">false alarm events per hour</option>
+        <option value="alert_share">time in false alarms (share of quiet footage)</option>
+        <option value="recall">incidents caught</option>
+        <option value="roc">incidents caught against false alarms per hour</option>
+      </select>
+      <span class="s" id="cmp-status" style="color:var(--body-quiet-color)"></span>
+    </div>
+    <p class="error" id="cmp-error"></p>
+    <div class="tgc-plot" id="cmp-wrap" style="height:340px"><canvas id="cmp"></canvas></div>
+    </details>
+  </div>
+
+  <div class="tgc-grid" id="labelled-cards" style="display:none">
+    <div class="tgc-card">
+      <h3>Catch rate against false alarms</h3>
+      <p class="sub">One point per confidence: the share of labelled incidents an alert
+        caught, against false alarms per hour over all quiet footage (negative clips and the
+        stretches of labelled clips with nothing on screen). Up and to the left is better;
+        the marked point is the current confidence. Click a point to move there.</p>
+      <div class="tgc-plot" id="roc-wrap"><canvas id="roc"></canvas></div>
+    </div>
+    <div class="tgc-card">
+      <details class="vea-sec" open><summary><h3>Tracks</h3></summary>
+      <p class="sub">Each labelled object, scored on the frames it is visible in: found when a
+        box of its class at the confidence overlaps it at IoU ≥ <span id="tracks-iou">0.50</span>
+        (the match IoU slider above). Worst first; click a row
+        to play from where it appears. Click a column header to sort.</p>
+      <div style="max-height:330px;overflow:auto"><table class="clips" id="tracks"></table></div>
+      </details>
+    </div>
+  </div>
+
+  <div class="tgc-card wide">
+    <details class="vea-sec" open><summary><h3>Clips</h3></summary>
+    <p class="sub">Click a clip to see its timeline, play it with the model's boxes drawn
+      over it, and review every alert. On a clip not marked negative an alert may be a real
+      detection — without labels it is only counted. Click a column header to sort.</p>
+    <table class="clips" id="clips"></table>
+    </details>
+  </div>
+
+  <div class="tgc-card wide" id="clip-detail" style="display:none; margin-top:16px">
+    <h3 id="cd-title"></h3>
+    <p class="sub"><a id="cd-mark" href="#">Mark incidents on this clip ↗</a></p>
+    <p class="sub">Blue line: the best qualifying confidence per scored frame. Dashed: the
+      threshold. Orange: alert events. Red ticks: frames the model failed on. With ground
+      truth, the band along the top marks labelled incidents — green where an alert caught
+      them, red where none did. Click the strip to seek.</p>
+    <div class="strip" id="strip"><svg id="strip-svg" viewBox="0 0 1000 100"
+         preserveAspectRatio="none"></svg><div class="tip" id="strip-tip"></div></div>
+    <div class="strip-axis"><span>0:00</span><span id="cd-end"></span></div>
+    <div class="player" style="margin-top:10px">
+      <video id="player" controls preload="metadata" playsinline></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="events" id="events"></div>
+  </div>
+</div>
+
+<script src="{% static 'training/chart.umd.min.js' %}"></script>
+<script src="{% static 'videos/video_eval_analytics.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "chachkalica/templates/admin/training/gpujob/change_list.html"
+        ],
+        "createdAt": "2026-11-27T11:47:48.918Z",
+        "reason": "Claude: status dots reuse the admin-wide _STATUS_COLORS convention (fleet/admin.py); each dot sits next to a text label carrying the same state"
+      }
+    ]
+  }
+}

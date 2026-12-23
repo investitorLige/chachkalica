@@ -1,0 +1,45 @@
+{% extends "admin/change_list.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  #result_list th.column-dup_status_display .dup-recheck {
+    display: block; margin: 0 0 4px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+  }
+</style>
+{% endblock %}
+
+{% block footer %}{{ block.super }}
+<script>
+  // A "Re-check" button above the Duplicates column header. It sits outside
+  // the header's sort link and submits the changelist form to its own URL, so
+  // the ticked rows are re-checked — or every listed dataset when none are.
+  (function () {
+    var th = document.querySelector("#result_list th.column-dup_status_display");
+    if (!th) return;
+    var button = document.createElement("button");
+    button.type = "submit";
+    button.className = "button dup-recheck";
+    button.textContent = "Re-check";
+    button.title = "Re-check the ticked datasets for duplicate images (all listed datasets if none are ticked)";
+    button.setAttribute("formaction", "{% url 'admin:fleet_dataset_recheck_duplicates' %}");
+    button.addEventListener("click", function (event) {
+      var ticked = document.querySelectorAll("#result_list input.action-select:checked").length;
+      if (!ticked && !confirm("No datasets ticked — re-check every listed dataset for duplicates?")) {
+        event.preventDefault();
+      }
+    });
+    th.insertBefore(button, th.firstChild);
+  })();
+
+  // The Duplicates badge opens a page whose "Back" (and every prune on it)
+  // should land in this folder again, so hand it this changelist's query.
+  (function () {
+    var query = location.search.slice(1);
+    if (!query) return;
+    document.querySelectorAll("#result_list a[data-dup-link]").forEach(function (link) {
+      link.href += (link.href.indexOf("?") < 0 ? "?" : "&") +
+        "_changelist_filters=" + encodeURIComponent(query);
+    });
+  })();
+</script>
+{% endblock %}

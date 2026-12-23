@@ -1,0 +1,33 @@
+# People-first weapon detection: the YOLOX person detector proposes person boxes,
+# each is padded outward by 20% and cropped, and the RT-DETR weapon model runs on
+# the crop; its detections are remapped to full-frame coords and NMS-merged.
+pipeline: people_detect_first
+name: weapon-people-first-bundle
+
+# Stage 2 — RT-DETR r18 weapon model (fp16 engine, static [1,3,640,640]).
+model_checkpoint: /work/chachkalica/data/training/runs/exports/weapon/rtdetr_r18_B.engine
+classes: [gun]
+
+# Stripped from pipeline.json (they name paths on this machine); infer.py takes
+# the images directory and --out at run time instead.
+images: /work/chachkalica/data/training/runs
+labels:
+output_dir: /work/chachkalica/data/training/runs/weapon-people-first
+
+device: auto
+infer_batch_size: 4                 # crops per weapon-model forward pass
+num_workers: 4
+score_threshold: 0.4
+merge_nms_iou: 0.5
+
+detector:
+  # Stage 1 — YOLOX person detector (fp16 engine, batch profile 1/4/8).
+  checkpoint: /work/models/people/best_ckpt.engine
+  score_threshold: 0.5
+  person_class_id: 0                # the detector's only class; pinned, so it
+                                    # wins over the person_class_name lookup
+  person_class_name: person
+  expand_ratio: 0.2                 # pad each person box outward by 20% before cropping
+  nms_iou: 0.5
+  min_box_size: 0.0
+  batch_size: 4                     # frames per detector forward pass

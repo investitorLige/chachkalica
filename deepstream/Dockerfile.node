@@ -1,0 +1,33 @@
+# ds-eval for a FULL build node: the same DeepStream 9.1 runner as the Django
+# box's ds-eval service (deepstream/Dockerfile), with the code baked in rather
+# than bind-mounted, since a node has no repo checkout.
+#
+# Runs beside the node container (buildnode/blob/install.sh), with host
+# networking, bound to 127.0.0.1:${DS_EVAL_PORT}: only the node service, which
+# checks the token, reaches it (buildnode/compute.py forwards /ds/*). Both
+# containers mount the same volumes at /app/data and /app/models, so the clips,
+# ONNX and engines Django stages through the node are where this one reads them,
+# and the prediction files it writes are where the node archives them from.
+#
+# Built ON the node by install.sh, from the build folder make_blob.sh packs
+# (pulls the public NGC base image), unless the blob ships a saved image.
+FROM nvcr.io/nvidia/deepstream:9.1-triton-multiarch
+
+COPY deepstream/requirements.txt /opt/ds-eval/requirements.txt
+RUN pip install --no-cache-dir --break-system-packages -r /opt/ds-eval/requirements.txt \
+    && python3 -c "import numpy, tensorrt, onnx, modelopt.onnx.autocast, yaml; \
+assert numpy.__version__.startswith('1.'), numpy.__version__; \
+assert tensorrt.__version__ == '10.16.0.72', tensorrt.__version__; \
+print('ds-eval deps ok', numpy.__version__, tensorrt.__version__, onnx.__version__)"
+
+COPY deepstream/ /app/deepstream/
+COPY friendy_chachkalica/ /app/friendy_chachkalica/
+
+WORKDIR /app
+ENV PYTHONPATH=/app/deepstream:/app/friendy_chachkalica \
+    PYTHONUNBUFFERED=1 \
+    PYTHONFAULTHANDLER=1 \
+    DS_EVAL_HOST=127.0.0.1 \
+    DS_EVAL_PORT=8210 \
+    DS_TRITON_REPO=/app/data/training/runs/exports/triton/model_repository
+CMD ["python3", "-m", "dsrunner.server"]

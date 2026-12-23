@@ -1,0 +1,266 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .dup-wrap { max-width: 1000px; }
+  .dup-ds { margin: 20px 0; border: 1px solid #1d2a20; border-radius: 8px; padding: 14px 18px; background: #0f1a12; }
+  .dup-ds h2 { margin: 0 0 8px; font-size: 16px; }
+  .dup-stats { color: #9bb7a6; font-size: 13px; margin-bottom: 10px; }
+  .dup-stats strong { color: #34d399; }
+  .dup-table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 12px; }
+  .dup-table th, .dup-table td { padding: 4px 8px; border-bottom: 1px solid #1d2a20; text-align: left; vertical-align: top; }
+  .dup-table td { word-break: break-all; }
+  .dup-ds details > summary { cursor: pointer; color: #34d399; font-size: 13px; }
+  .dup-ds details { margin-top: 8px; }
+  .dup-sim { white-space: nowrap; color: #e6c07a; }
+  .dup-sim-exact { color: #34d399; }
+  .dup-threshold { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; font-size: 13px; color: #9bb7a6; }
+  .dup-threshold input[type=range] { flex: 1; max-width: 360px; accent-color: #34d399; }
+  .dup-threshold output { color: #34d399; font-weight: 600; min-width: 3.5em; }
+  .dup-note { color: #9bb7a6; font-size: 12px; margin-top: 6px; }
+  .dup-prune { margin-top: 24px; border-top: 1px solid #1d2a20; padding-top: 16px; }
+  .dup-prune label { display: block; margin: 4px 0; }
+  .dup-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dup-thumb { width: {{ thumb_width }}px; margin: 0; }
+  .dup-thumb img { display: block; width: {{ thumb_width }}px; height: {{ thumb_width }}px; object-fit: contain;
+                   background: #0b120d; border: 1px solid #1d2a20; border-radius: 4px; }
+  .dup-thumb a:hover img { border-color: #34d399; }
+  .dup-thumb figcaption { font-size: 11px; color: #9bb7a6; margin-top: 3px; word-break: break-all; }
+  .dup-thumb-keep img { border-color: #34d399; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dup-wrap">
+
+<p class="dup-note">
+  Each pair of images gets a similarity: the share of an 8x8 difference hash
+  the two agree on, so 100% is the same picture (or the same file) and lower
+  means more of it changed — a re-export at another size or compression
+  usually stays above 90%. Images count as duplicates at or above each
+  dataset's threshold, and anything linked through a third image joins the same
+  group. Pairs are listed down to {{ min_similarity }}%; below that the hash no
+  longer tells the same picture from a similar one. Only images inside each
+  dataset are compared; use <em>Check for overlapping images</em> to compare
+  datasets against each other and resolve what they share.
+</p>
+
+{% for report in reports %}
+  <div class="dup-ds" data-dup-report="{{ report.pair_data_id }}" data-dataset="{{ report.dataset.pk }}">
+    {{ report.pair_data|json_script:report.pair_data_id }}
+    <h2>{{ report.dataset.name }}</h2>
+    <div class="dup-stats">
+      <strong>{{ report.image_count }}</strong> image{{ report.image_count|pluralize }} ·
+      <strong data-dup="extra">{{ report.duplicate_extra }}</strong> duplicate<span data-dup="extra-s">{{ report.duplicate_extra|pluralize }}</span>
+      in <strong data-dup="group-count">{{ report.groups|length }}</strong> group<span data-dup="group-s">{{ report.groups|length|pluralize }}</span> ·
+      <strong data-dup="pair-count">—</strong> similar pair<span data-dup="pair-s">s</span>
+    </div>
+
+    {% if report.pairs %}
+    <label class="dup-threshold">
+      Prune at ≥
+      <input type="range" min="{{ min_similarity }}" max="100" step="1" value="{{ default_similarity }}"
+             name="similarity_{{ report.dataset.pk }}" form="dup-prune-form" data-dup="slider">
+      <output data-dup="threshold">{{ default_similarity }}%</output>
+      similarity
+    </label>
+
+    <details>
+    <summary>Show <span data-dup="group-count">{{ report.groups|length }}</span> group<span data-dup="group-s">{{ report.groups|length|pluralize }}</span></summary>
+    <table class="dup-table">
+      <thead>
+        <tr><th>keep</th><th>duplicates (pruned)</th><th>similarity</th></tr>
+      </thead>
+      <tbody data-dup="groups"></tbody>
+    </table>
+    <p class="dup-note" data-dup="groups-cap" hidden></p>
+    </details>
+
+    <details>
+    <summary>Show <span data-dup="pair-count">—</span> duplicate pair<span data-dup="pair-s">s</span></summary>
+    <table class="dup-table">
+      <thead>
+        <tr><th>image</th><th>matches</th><th>similarity</th></tr>
+      </thead>
+      <tbody data-dup="pairs"></tbody>
+    </table>
+    <p class="dup-note" data-dup="pairs-cap" hidden></p>
+    </details>
+    {% else %}
+      <p class="dup-note">No images in this dataset are {{ min_similarity }}% similar or more.</p>
+    {% endif %}
+  </div>
+{% endfor %}
+
+<div class="dup-prune">
+  <p>
+    Pruning keeps the first image of each group and deletes the rest, grouping
+    at the threshold each dataset's slider is set to. It runs as a background
+    job that re-hashes the dataset first; deleted images and their label files
+    are backed up before removal.
+  </p>
+  <form action="" method="post" id="dup-prune-form">
+    {% csrf_token %}
+    {% for pk in selected %}
+      <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="{{ action }}">
+    <input type="hidden" name="apply" value="1">
+    <p>
+      {% for report in reports %}
+        {% if report.pairs %}
+          <label data-dup-prune="{{ report.pair_data_id }}">
+            <input type="checkbox" name="prune" value="{{ report.dataset.pk }}">
+            Prune <span data-dup="extra">{{ report.duplicate_extra }}</span> duplicate image<span data-dup="extra-s">{{ report.duplicate_extra|pluralize }}</span> from
+            <strong>{{ report.dataset.name }}</strong>
+            at ≥<span data-dup="threshold">{{ default_similarity }}%</span> similarity
+          </label>
+        {% endif %}
+      {% endfor %}
+    </p>
+    <div class="submit-row">
+      <input type="submit" class="default" value="Prune duplicate images">
+      <a href="{{ back_url }}" class="button cancel-link">Cancel</a>
+    </div>
+  </form>
+</div>
+
+<p style="margin-top:2em;"><a href="{{ back_url }}" class="button cancel-link">Back</a></p>
+</div>
+
+<script>
+(function () {
+  // Each dataset's groups arrive precomputed for every whole number of
+  // differing bits (overlap.duplicate_levels); the slider only picks which.
+  // Rows are capped lower than a names-only table would need: each carries
+  // thumbnails, which load lazily but still add up past a few hundred.
+  var GROUP_ROWS = 100, PAIR_ROWS = 200, GROUP_THUMBS = 12;
+  var IMAGE_URL = "{{ image_url|escapejs }}", THUMB_WIDTH = {{ thumb_width }};
+
+  function similarity(bits, total) { return 100 * (1 - bits / total); }
+  function maxBits(threshold, total) { return Math.floor((100 - threshold) * total / 100 + 1e-9); }
+  function pct(value) { return (Math.round(value * 10) / 10) + "%"; }
+  function plural(n) { return n === 1 ? "" : "s"; }
+
+  function cell(row, text, className) {
+    var td = document.createElement("td");
+    td.textContent = text;
+    if (className) td.className = className;
+    row.appendChild(td);
+  }
+  // A thumbnail linking to the full-size image, captioned with its name.
+  function thumb(dataset, name, keep) {
+    var src = IMAGE_URL + "?dataset=" + dataset + "&name=" + encodeURIComponent(name);
+    var figure = document.createElement("figure");
+    figure.className = keep ? "dup-thumb dup-thumb-keep" : "dup-thumb";
+    var link = document.createElement("a");
+    link.href = src;
+    link.target = "_blank";
+    link.rel = "noopener";
+    var img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = name;
+    img.src = src + "&w=" + THUMB_WIDTH;
+    link.appendChild(img);
+    figure.appendChild(link);
+    var caption = document.createElement("figcaption");
+    caption.textContent = name;
+    figure.appendChild(caption);
+    return figure;
+  }
+  function thumbCell(row, dataset, names, keep) {
+    var td = document.createElement("td");
+    var strip = document.createElement("div");
+    strip.className = "dup-thumbs";
+    names.slice(0, GROUP_THUMBS).forEach(function (name) { strip.appendChild(thumb(dataset, name, keep)); });
+    td.appendChild(strip);
+    if (names.length > GROUP_THUMBS) {
+      // A run of video frames can make one group of hundreds; the rest are
+      // still pruned, just not all drawn.
+      var more = document.createElement("p");
+      more.className = "dup-note";
+      more.textContent = "+" + (names.length - GROUP_THUMBS) + " more: " + names.slice(GROUP_THUMBS).join(", ");
+      td.appendChild(more);
+    }
+    row.appendChild(td);
+  }
+  function simClass(value) { return value === 100 ? "dup-sim dup-sim-exact" : "dup-sim"; }
+
+  function setAll(scopes, key, text) {
+    scopes.forEach(function (scope) {
+      scope.querySelectorAll('[data-dup="' + key + '"]').forEach(function (el) { el.textContent = text; });
+    });
+  }
+
+  document.querySelectorAll("[data-dup-report]").forEach(function (card) {
+    var id = card.getAttribute("data-dup-report");
+    var dataset = card.getAttribute("data-dataset");
+    var slider = card.querySelector('[data-dup="slider"]');
+    if (!slider) return;
+    var data = JSON.parse(document.getElementById(id).textContent);
+    var names = data.names, total = data.bits;
+    // Levels run 0..the loosest pair's bits; a looser threshold adds nothing.
+    var loosest = Object.keys(data.levels).length - 1;
+    var scopes = [card];
+    var pruneLabel = document.querySelector('[data-dup-prune="' + id + '"]');
+    if (pruneLabel) scopes.push(pruneLabel);
+
+    function render() {
+      var threshold = Number(slider.value);
+      var level = data.levels[String(Math.min(maxBits(threshold, total), loosest))] || {pairs: 0, groups: []};
+      var groups = level.groups;
+      var extra = groups.reduce(function (n, g) { return n + g.length - 3; }, 0);
+
+      setAll(scopes, "threshold", threshold + "%");
+      setAll(scopes, "extra", String(extra));
+      setAll(scopes, "extra-s", plural(extra));
+      setAll(scopes, "group-count", String(groups.length));
+      setAll(scopes, "group-s", plural(groups.length));
+      setAll(scopes, "pair-count", String(level.pairs));
+      setAll(scopes, "pair-s", plural(level.pairs));
+
+      var groupBody = card.querySelector('[data-dup="groups"]');
+      groupBody.replaceChildren();
+      groups.slice(0, GROUP_ROWS).forEach(function (g) {
+        // g = [lo_bits, hi_bits, keeper, duplicate, ...]
+        var row = document.createElement("tr");
+        var most = similarity(g[0], total), least = similarity(g[1], total);
+        thumbCell(row, dataset, [names[g[2]]], true);
+        thumbCell(row, dataset, g.slice(3).map(function (i) { return names[i]; }), false);
+        cell(row, most === least ? pct(most) : pct(least) + "–" + pct(most), simClass(least));
+        groupBody.appendChild(row);
+      });
+      var groupCap = card.querySelector('[data-dup="groups-cap"]');
+      groupCap.hidden = groups.length <= GROUP_ROWS;
+      groupCap.textContent = "Showing first " + GROUP_ROWS + " of " + groups.length + " groups.";
+
+      // Least alike first: these are the borderline pairs the threshold decides.
+      var shown = 0, sampled = false;
+      var pairBody = card.querySelector('[data-dup="pairs"]');
+      pairBody.replaceChildren();
+      for (var bits = Math.min(maxBits(threshold, total), loosest); bits >= 0 && shown < PAIR_ROWS; bits--) {
+        var step = data.levels[String(bits)];
+        var exactly = step.pairs - (bits > 0 ? data.levels[String(bits - 1)].pairs : 0);
+        if (step.sample.length < exactly) sampled = true;
+        var s = similarity(bits, total);
+        step.sample.slice(0, PAIR_ROWS - shown).forEach(function (p) {
+          var row = document.createElement("tr");
+          thumbCell(row, dataset, [names[p[0]]], false);
+          thumbCell(row, dataset, [names[p[1]]], false);
+          cell(row, pct(s), simClass(s));
+          pairBody.appendChild(row);
+          shown++;
+        });
+      }
+      var pairCap = card.querySelector('[data-dup="pairs-cap"]');
+      pairCap.hidden = shown >= level.pairs;
+      pairCap.textContent = "Showing " + shown + " of " + level.pairs + " pairs, least similar first" +
+        (sampled ? " (a sample of each similarity step)." : ".");
+    }
+
+    slider.addEventListener("input", render);
+    render();
+  });
+})();
+</script>
+{% endblock %}

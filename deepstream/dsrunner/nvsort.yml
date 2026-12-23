@@ -1,0 +1,47 @@
+%YAML:1.0
+# NvSORT for video evals — DeepStream 9.1's shipped config_tracker_NvSORT.yml
+# (samples/configs/deepstream-app/), with three values changed to fit how evals
+# and alerting use it (marked "eval:"). Every other value is NVIDIA's.
+#
+# The same file is what production's nvtracker should load (ll-config-file):
+# an eval scored with it is a statement about exactly this tracker.
+
+BaseConfig:
+  # eval: the weakest box that may keep a track alive (NVIDIA: 0.1345).
+  minDetectorConfidence: 0.3
+  checkClassMatch: 1
+
+TargetManagement:
+  enableBboxUnClipping: 0
+  maxTargetsPerStream: 300
+  minIouDiff4NewTarget: 0.5780
+  # eval: report tracks whatever their confidence (NVIDIA: 0.8216); the alert
+  # rule applies its own confidence threshold to every hit, so a high value
+  # here would silently raise the operating point to it.
+  minTrackerConfidence: 0.1
+  probationAge: 5
+  maxShadowTrackingAge: 26
+  earlyTerminationAge: 1
+
+TrajectoryManagement:
+  useUniqueID: 0
+
+DataAssociator:
+  dataAssociatorType: 0
+  associationMatcherType: 1
+  minMatchingScore4Overall: 0.2543
+  minMatchingScore4SizeSimilarity: 0.4019
+  minMatchingScore4Iou: 0.2159
+  matchingScoreWeight4SizeSimilarity: 0.1365
+  matchingScoreWeight4Iou: 0.3836
+  # eval: boxes between minDetectorConfidence and this extend existing tracks
+  # but never start one (NVIDIA: 0.2331, below our 0.3 floor).
+  tentativeDetectorConfidence: 0.5
+  minMatchingScore4TentativeIou: 0.2867
+  usePrediction4Assoc: 1
+
+StateEstimator:
+  stateEstimatorType: 2
+  noiseWeightVar4Loc: 0.0301
+  noiseWeightVar4Vel: 0.0017
+  useAspectRatio: 1

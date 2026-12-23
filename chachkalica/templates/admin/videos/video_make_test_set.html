@@ -1,0 +1,55 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>A new video test set holding the {{ videos|length }} selected clip{{ videos|length|pluralize }},
+plus every clip of the test sets you include below (with the clips those sets mark negative).</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <div class="form-row">
+    <label for="name">Name:</label>
+    <input type="text" name="name" id="name" value="{{ name }}" size="40" required>
+  </div>
+
+  <div class="form-row">
+    <label>
+      <input type="checkbox" name="selected_negative" value="1" {% if selected_negative %}checked{% endif %}>
+      Mark the selected clips negative in the new set
+    </label>
+    <p class="help">They hold none of the set's classes, so every detection on them is a false alarm.</p>
+  </div>
+
+  <div class="form-row">
+    <label>Also include every clip of:</label>
+    {% for t in all_sets %}
+      <div><label style="font-weight:normal">
+        <input type="checkbox" name="include_sets" value="{{ t.pk }}"
+               {% if t.pk|stringformat:"s" in include %}checked{% endif %}>
+        {{ t.name }} — {{ t.videos.count }} clip{{ t.videos.count|pluralize }}, {{ t.negative_videos.count }} negative; classes: {{ t.class_names|join:", "|default:"none" }}
+      </label></div>
+    {% endfor %}
+  </div>
+
+  <div class="form-row">
+    <label for="classes_text">Classes (one per line):</label>
+    <textarea name="classes_text" id="classes_text" rows="3" cols="40">{{ classes_text }}</textarea>
+    <p class="help">Blank takes the classes of the included sets.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="description">Description:</label>
+    <textarea name="description" id="description" rows="2" cols="60">{{ description }}</textarea>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Make test set">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

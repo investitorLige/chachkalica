@@ -1,0 +1,6 @@
+-r requirements.txt
+scipy
+# >=5.18: older releases train the final decoder layer (the one used at inference)
+# against the denoising queries, capping scores near 0.05 — huggingface/transformers
+# #48528, the cause of people_dfine_l-62/66 predicting almost nothing.
+transformers>=5.18

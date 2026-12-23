@@ -1,0 +1,149 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Ask <strong>{{ model.name }}</strong> its prompt about every image of a dataset.
+  Nothing is written to the dataset — the answers land on a run of their own.</p>
+
+{% if not weights_cached %}
+  <p class="errornote">{{ model.weights }} is not in <code>data/hf_cache</code>, so this
+    model cannot load. Copy its snapshot in first (see
+    <code>manage.py fetch_vlm_weights</code>).</p>
+{% endif %}
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action_name }}">
+
+  <div class="form-row">
+    <label>Prompt:</label>
+    <pre style="white-space:pre-wrap;background:#f8f8f8;border:1px solid #ddd;
+                border-radius:4px;padding:8px;max-width:640px;margin:0">{{ model.prompt }}</pre>
+    <p class="help">The prompt travels with the model — edit it on the model's own page.
+      A run records the prompt it actually used.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="id_dataset">Dataset:</label>
+    <select name="dataset" id="id_dataset">
+      {% for option in options %}
+        <option value="{{ option.dataset.pk }}"
+                {% if option.dataset.pk == selected_dataset_id %}selected{% endif %}
+                data-has-labels="{% if option.has_labels %}1{% else %}0{% endif %}">
+          {{ option.dataset.name }}{% if not option.has_labels %} — no labels/ folder{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <p class="help">Images come from <code>source/&lt;name&gt;/</code> (or its
+      <code>images/</code> subfolder), labels from <code>source/&lt;name&gt;/labels/</code>.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="id_image_limit">Images:</label>
+    <input type="number" name="image_limit" id="id_image_limit"
+           value="{{ image_limit }}" min="0" step="1" style="width:8em">
+    <p class="help">0 runs the whole dataset. A cap takes an evenly spaced subset, so a
+      small number still spans the dataset instead of grabbing its first N files.
+      One answer costs about a second of GPU, so 10 000 images is hours.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="id_grade" style="display:inline">
+      <input type="checkbox" name="grade" id="id_grade" {% if grade %}checked{% endif %}>
+      Grade against the dataset's labels
+    </label>
+    <p class="help">Compares every answer against that image's YOLO label file: the
+      classes the file annotates are looked for in the answer, and an image counts as a
+      success when the answer names exactly those classes and no others. Needs a
+      <code>labels/</code> folder and a <code>classes.txt</code>.</p>
+    <p class="help" id="grade-warning" hidden style="color:#ba2121">
+      The selected dataset has no <code>labels/</code> folder — there is nothing to grade
+      against. Run it ungraded, or label it first.
+    </p>
+  </div>
+
+  <div class="form-row" id="negation-row">
+    <label for="id_negation_aware" style="display:inline">
+      <input type="checkbox" name="negation_aware" id="id_negation_aware"
+             {% if negation_aware %}checked{% endif %}>
+      Read negated mentions as absent
+    </label>
+    <p class="help">“No helmet is being worn” contains the word <em>helmet</em>. With this
+      on, a mention preceded by a negation in the same clause counts as the model saying
+      the class is <em>not</em> there — without it, question-shaped prompts score
+      inverted. It is a heuristic; the report can re-grade with it off to see what it
+      changed.</p>
+  </div>
+
+  <div class="form-row" id="unlabeled-row">
+    <label for="id_unlabeled_as_negative" style="display:inline">
+      <input type="checkbox" name="unlabeled_as_negative" id="id_unlabeled_as_negative"
+             {% if unlabeled_as_negative %}checked{% endif %}>
+      Score images with no label file as negatives
+    </label>
+    <p class="help">YOLO's convention: a background image has no label file. Turn this on
+      when the dataset's negatives are stored that way, or they are left out of the scoring
+      and precision has nothing to be measured against.</p>
+  </div>
+
+  <div class="form-row" id="scored-row">
+    <label for="id_scored" style="display:inline">
+      <input type="checkbox" name="scored" id="id_scored" {% if scored %}checked{% endif %}>
+      Confidence-scored (yes/no per class)
+    </label>
+    <p class="help">Instead of the model's prompt, every class is asked as its own yes/no
+      question and its confidence is read from the model's token probabilities, so the run
+      gets mAP, P/R/F1-vs-confidence curves and a best-F1 threshold like a detector eval.
+      Costs one short call per class per image. Transformers backends only.</p>
+  </div>
+
+  <div class="form-row" id="yesno-row">
+    <label for="id_yesno_prompt">Yes/no question:</label>
+    <textarea name="yesno_prompt" id="id_yesno_prompt" rows="3" cols="80">{{ yesno_prompt }}</textarea>
+    <p class="help"><code>{class}</code> is replaced by each class name (underscores become
+      spaces). Ask for a one-word yes or no answer.</p>
+  </div>
+
+  <div class="form-row" id="threshold-row">
+    <label for="id_score_threshold">Confidence threshold:</label>
+    <input type="number" name="score_threshold" id="id_score_threshold"
+           value="{{ score_threshold }}" min="0" max="1" step="any" style="width:6em">
+    <p class="help">P(yes) at or above this counts as claiming the class. Only sets the
+      operating point; the curves cover every threshold and the report can change it.</p>
+  </div>
+
+  <div class="submit-row">
+    <input type="submit" name="apply" class="default" value="Run">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+<script>
+  (function () {
+    var select = document.getElementById("id_dataset");
+    var grade = document.getElementById("id_grade");
+    var warning = document.getElementById("grade-warning");
+    var negationRow = document.getElementById("negation-row");
+    var scored = document.getElementById("id_scored");
+
+    function sync() {
+      var option = select.options[select.selectedIndex];
+      var hasLabels = option && option.dataset.hasLabels === "1";
+      // Left enabled deliberately: the server re-checks disk, and a disabled
+      // control that silently drops the operator's intent is worse than an
+      // error that says why.
+      warning.hidden = !(grade.checked && !hasLabels);
+      negationRow.hidden = !grade.checked || scored.checked;
+      document.getElementById("unlabeled-row").hidden = !grade.checked;
+      document.getElementById("yesno-row").hidden = !scored.checked;
+      document.getElementById("threshold-row").hidden = !scored.checked;
+    }
+    select.addEventListener("change", sync);
+    grade.addEventListener("change", sync);
+    scored.addEventListener("change", sync);
+    sync();
+  })();
+</script>
+{% endblock %}

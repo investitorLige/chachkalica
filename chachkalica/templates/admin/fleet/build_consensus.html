@@ -1,0 +1,50 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Combine several label sets of <strong>{{ dataset.name }}</strong> into one. Per image,
+   boxes are matched across the ticked sets (one box per set per object), kept when at
+   least half of the sets that labeled that image drew them, and given the majority
+   class and tag answers. Where one set boxed a group and another boxed its members
+   one by one, the individual boxes win.</p>
+<p>The result goes to <code>target/{{ dataset.name }}/_consensus/</code>, replacing the
+   previous consensus. Source labels are only changed when you promote it from the
+   report page.</p>
+{% if previous %}
+  <p><a href="{{ report_url }}">Last consensus report</a>
+     ({{ previous.status }}{% if previous.participants %}: {{ previous.participants|join:", " }}{% endif %}).</p>
+{% endif %}
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  <table>
+    <thead><tr><th></th><th>Label set</th><th>Label files</th><th>Folder</th></tr></thead>
+    <tbody>
+    {% for p in participants %}
+      <tr>
+        <td><input type="checkbox" name="participant" value="{{ p.name }}" id="p{{ forloop.counter }}" checked></td>
+        <td><label for="p{{ forloop.counter }}">{{ p.name }}</label></td>
+        <td>{{ p.labels }}</td>
+        <td><code>{{ p.dir }}</code></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <p>
+    <label for="iou_threshold">Match boxes at IoU ≥</label>
+    <input type="number" name="iou_threshold" id="iou_threshold" value="{{ default_iou }}"
+           min="0.05" max="0.95" step="0.05" style="width:5em">
+  </p>
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Build consensus">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

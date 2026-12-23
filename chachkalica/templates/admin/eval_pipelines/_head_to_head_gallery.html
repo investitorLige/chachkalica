@@ -1,0 +1,26 @@
+{# One "who did better" list of the head-to-head page: A's frame beside B's. #}
+{% if rows %}
+<div class="h2h-gallery">
+  {% for row in rows %}
+    <div class="h2h-pair">
+      <div class="cap">
+        <code>{{ row.image }}</code>
+        <span>mistakes <strong>{{ row.errors_a }} → {{ row.errors_b }}</strong> ·
+          found A {{ row.found_a }}/{{ row.gt }}, B {{ row.found_b }}/{{ row.gt }} ·
+          false positives A {{ row.fp_a }}, B {{ row.fp_b }}</span>
+      </div>
+      <div class="imgs">
+        <figure><figcaption>A</figcaption>
+          <a href="{{ h2h.image_url_a }}&amp;image={{ row.image|urlencode }}" target="_blank" rel="noopener">
+            <img loading="lazy" alt="{{ row.image }} with A's boxes" src="{{ h2h.image_url_a }}&amp;image={{ row.image|urlencode }}"></a></figure>
+        <figure><figcaption>B</figcaption>
+          <a href="{{ h2h.image_url_b }}&amp;image={{ row.image|urlencode }}" target="_blank" rel="noopener">
+            <img loading="lazy" alt="{{ row.image }} with B's boxes" src="{{ h2h.image_url_b }}&amp;image={{ row.image|urlencode }}"></a></figure>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% if total > rows|length %}<p class="note">Showing {{ rows|length }} of {{ total }}. <a href="{{ h2h.more_url }}">Show more</a></p>{% endif %}
+{% else %}
+<p class="note">None.</p>
+{% endif %}

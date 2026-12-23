@@ -1,0 +1,73 @@
+{% comment %}
+One tag as a chart card. A measured tag (its name in ``curve_names``) is drawn as
+a curve along its raw value with the value's distribution underneath; anything
+with named values as bars with 95% intervals, plus an on-demand sweep of each
+value over confidence. Both keep the tercile/value table folded underneath.
+Expects ``breakdown`` and ``curve_names``. The page script finds cards by
+``data-tag`` and fills them.
+{% endcomment %}
+{% if breakdown.name in curve_names %}
+<div class="tgc-card" data-curve="{{ breakdown.name }}" data-population="{{ breakdown.population }}">
+  <div class="tgc-head">
+    <h3 title="{{ breakdown.description }}">{{ breakdown.label }}
+      <span class="tgc-badges">
+        <span class="tgc-badge">{% if breakdown.kind == 'box' %}per box{% elif breakdown.kind == 'person' %}per person{% else %}per frame{% endif %}</span>
+        {% if breakdown.group %}<span class="tgc-badge">{{ breakdown.group }}</span>{% endif %}
+        <span class="tgc-badge">measured</span>
+      </span>
+    </h3>
+    <select class="tgc-metric" aria-label="metric"></select>
+  </div>
+  <p class="sub">{{ breakdown.unit|capfirst }}. Measured on {{ breakdown.answered }} of
+    {{ breakdown.total }} {{ breakdown.population }}.</p>
+  {% if breakdown.description %}<p class="sub tgc-desc">{{ breakdown.description }}</p>{% endif %}
+  {% if breakdown.caution %}<div class="banner">{{ breakdown.caution }}</div>{% endif %}
+  <div class="tgc-plot"><canvas></canvas><div class="tgc-status">Drawing…</div></div>
+  <div class="tgc-hist"><canvas></canvas></div>
+  <p class="tgc-caption"></p>
+  {% if breakdown.name == 'auto:box size' %}
+  <div class="tgc-shape">
+    <h4>Width × height of every labelled box</h4>
+    <div class="tgc-plot tall"><canvas></canvas><div class="tgc-status">Drawing…</div></div>
+    <p class="tgc-caption"></p>
+  </div>
+  {% endif %}
+  <details>
+    <summary>tercile table{% if breakdown.cuts %} &middot;
+      {% if breakdown.x_format == 'px' %}{% for cut in breakdown.cuts %}{{ cut.value }} {% if cut.min is None %}&le; {{ cut.max|floatformat:0 }} px{% elif cut.max is None %}&gt; {{ cut.min|floatformat:0 }} px{% else %}{{ cut.min|floatformat:0 }}&ndash;{{ cut.max|floatformat:0 }} px{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{% for cut in breakdown.cuts %}{{ cut.value }} {% if cut.min is None %}&le; {{ cut.max|floatformat:3 }}{% elif cut.max is None %}&gt; {{ cut.min|floatformat:3 }}{% else %}{{ cut.min|floatformat:3 }}&ndash;{{ cut.max|floatformat:3 }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}{% endif %}</summary>
+    {% if breakdown.status_detail %}<p class="note">{{ breakdown.status_detail }}</p>{% endif %}
+    {% include "admin/eval_pipelines/_tag_breakdown_table.html" %}
+  </details>
+</div>
+{% else %}
+<div class="tgc-card" data-bars="{{ breakdown.name }}">
+  <div class="tgc-head">
+    <h3 title="{{ breakdown.description }}">{{ breakdown.label }}
+      <span class="tgc-badges">
+        <span class="tgc-badge">{% if breakdown.kind == 'box' %}per box{% elif breakdown.kind == 'person' %}per person{% else %}per frame{% endif %}</span>
+        <span class="tgc-badge">{% if breakdown.source == 'auto' %}computed{% else %}annotator{% endif %}</span>
+      </span>
+    </h3>
+    <select class="tgc-metric" aria-label="metric"></select>
+  </div>
+  <p class="sub">
+    {% if breakdown.source == 'auto' %}Measured{% else %}Answered{% endif %} on
+    {{ breakdown.answered }} of {{ breakdown.total }} {{ breakdown.population }}{% if breakdown.truncated %}; only the most common values are shown{% endif %}.
+    Whiskers are 95% intervals where the metric is a proportion; the rule is the whole population.
+  </p>
+  {% if breakdown.description %}<p class="sub tgc-desc">{{ breakdown.description }}</p>{% endif %}
+  {% if breakdown.caution %}<div class="banner">{{ breakdown.caution }}</div>{% endif %}
+  <div class="tgc-plot"><canvas></canvas></div>
+  <details class="tgc-sweep">
+    <summary>each value across confidence</summary>
+    <div class="tgc-controls"><select class="tgc-sweep-metric" aria-label="metric"></select>
+      <span class="tgc-legend-note">Parallel lines mean the gap is real at every threshold;
+        crossing lines mean it depends on where you cut.</span></div>
+    <div class="tgc-plot"><canvas></canvas><div class="tgc-status">Loads when opened.</div></div>
+  </details>
+  <details>
+    <summary>table</summary>
+    {% include "admin/eval_pipelines/_tag_breakdown_table.html" %}
+  </details>
+</div>
+{% endif %}

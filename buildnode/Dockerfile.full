@@ -1,0 +1,96 @@
+# FULL build node: compiles engines like the slim one (buildnode/Dockerfile) AND
+# trains / evaluates on this machine's GPU for the Django box.
+#
+# Built FROM the trainer image so it carries exactly the torch/CUDA/TensorRT stack
+# the trainer runs — same wheels, same pins — then the current code is copied over
+# it, so a stale trainer image only ever costs dependency drift, never old code.
+# Inside the container two services run (entrypoint_full.sh):
+#
+#   trainer      127.0.0.1:8200  friendy_chachkalica/service.py, unchanged
+#   build node   0.0.0.0:8300    buildnode/service.py + compute.py (file sync,
+#                                and /fc/* forwarded to the trainer)
+#
+# Only 8300 is published; Django never talks to the trainer directly.
+#
+# Do not build this by hand — buildnode/make_blob.sh does it, bakes in the token
+# the Django side expects, and packs the image with its install script:
+#
+#   buildnode/make_blob.sh
+#
+ARG TRAINER_IMAGE=chackalica-trainer:latest
+FROM ${TRAINER_IMAGE}
+
+# What the build-node service needs that the trainer image does not already have.
+RUN pip install --no-cache-dir httpx python-multipart
+
+# The VLM backend's extras (chachkalica/ml_backends/vlm/requirements.txt minus what
+# the trainer image already has: torch, transformers 5.x, pillow, fastapi).
+RUN pip install --no-cache-dir "accelerate>=0.30" "qwen-vl-utils>=0.0.8" "bitsandbytes>=0.43"
+
+# Current code over whatever the trainer image was built with.
+COPY friendy_chachkalica/ /app/friendy_chachkalica/
+COPY chachak/ /app/chachak/
+COPY onnx_infer/ /app/onnx_infer/
+COPY trt_infer/ /app/trt_infer/
+COPY inferlica/ /app/inferlica/
+COPY buildnode/ /app/buildnode/
+COPY chachkalica/ml_backends/vlm/ /app/ml_backends/vlm/
+
+# DeepStream/Triton engines (build kind "triton_engine", buildnode/triton.py): the
+# same build step as the Django box's ds-eval service, on exactly DeepStream 9.1's
+# TensorRT. The pin is read from deepstream/requirements.txt (the ds-eval image's),
+# so the two cannot drift. When the trainer base already carries that TensorRT,
+# the node uses its own Python; when it does not (the trainer moved on, e.g. for
+# deployment), a venv on top of the trainer's packages swaps in just TensorRT.
+COPY deepstream/dsrunner/ /app/deepstream/dsrunner/
+COPY deepstream/requirements.txt /opt/trt-ds/requirements.txt
+RUN PIN="$(sed -n 's/^tensorrt==//p' /opt/trt-ds/requirements.txt)" \
+    && HAVE="$(python -c 'import tensorrt; print(tensorrt.__version__)' 2>/dev/null || true)" \
+    && echo "DeepStream TensorRT pin ${PIN}; trainer base has ${HAVE:-none}" \
+    && if [ "${HAVE}" != "${PIN}" ]; then \
+         python -m venv --system-site-packages /opt/trt-ds/venv \
+         && /opt/trt-ds/venv/bin/pip install --no-cache-dir "tensorrt==${PIN}"; \
+       fi \
+    && cd /app && PYTHONPATH=/app python -c "from buildnode import triton; \
+i = triton.describe(block=True); print('triton engines:', i); \
+assert i['available'], i"
+
+# The baked person detector, as on the slim node (see buildnode/Dockerfile).
+COPY models/people/detector.onnx models/people/detector.meta.json \
+     models/people/detector.trt.onnx models/people/detector.trt.meta.json \
+     /opt/buildnode/person/
+
+# The token Django presents. Baked in on purpose so a fresh machine needs nothing
+# but `docker run`: this is a LAN-only service with the same plaintext-secret threat
+# model as the rest of the stack (buildnode/auth.py). Override with -e at run time.
+ARG BUILDNODE_TOKEN
+RUN test -n "${BUILDNODE_TOKEN}" || (echo "BUILDNODE_TOKEN build arg is required" >&2; exit 1)
+
+# /app/data and /app/models are the node's own volumes: the same absolute paths the
+# Django box uses, so every config Django writes runs here unmodified.
+RUN mkdir -p /app/data /app/models /var/lib/buildnode \
+    && chmod +x /app/buildnode/entrypoint_full.sh
+
+ENV BUILDNODE_TOKEN=${BUILDNODE_TOKEN} \
+    BUILDNODE_COMPUTE=1 \
+    BUILDNODE_PORT=8300 \
+    BUILDNODE_WORK_DIR=/var/lib/buildnode/builds \
+    BUILDNODE_CACHE_DIR=/var/lib/buildnode/person-cache \
+    BUILDNODE_PERSON_DIR=/opt/buildnode/person \
+    BUILDNODE_TRAINER_URL=http://127.0.0.1:8200 \
+    FC_PORT=8200 \
+    FC_MAX_CONCURRENT=1 \
+    FC_LOGS_DIR=/var/lib/buildnode/logs \
+    FC_GDB_BACKTRACE=1 \
+    PYTHONFAULTHANDLER=1 \
+    HF_HOME=/app/data/hf_cache \
+    HF_HUB_OFFLINE=1
+
+# Fail the image build, not the first job, if the compute half cannot import.
+RUN cd /app && python -c "import buildnode.service, buildnode.compute; \
+assert buildnode.compute.ENABLED; import ml_backends.vlm.service; \
+print('full build node imports OK')"
+
+EXPOSE 8300
+WORKDIR /app
+CMD ["/app/buildnode/entrypoint_full.sh"]

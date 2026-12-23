@@ -1,0 +1,200 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow-semi-condensed/500.css";
+@import "@fontsource/barlow-semi-condensed/600.css";
+@import "@fontsource/barlow-semi-condensed/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+/* ── Hi-Vis ───────────────────────────────────────────────────────────────
+ * Scene: engineers and annotation ops at desk monitors through long sessions,
+ * often into the evening, watching curves and queues. Dark graphite carries
+ * the hours; the PPE fluoro yellow-green is the shell (the vest), and silver
+ * retroreflective tape marks the one thing you are watching.
+ * Dark only, on purpose: there is no light scene this console is used in.
+ */
+:root {
+  color-scheme: dark;
+
+  /* graphite ground, hue-tinted toward the vest so neutrals are not dead grey */
+  --graphite-950: oklch(0.2 0.006 150);   /* #161917 */
+  --graphite-900: oklch(0.23 0.007 150);
+  --graphite-850: oklch(0.26 0.008 150);
+  --graphite-800: oklch(0.295 0.009 150);
+  --graphite-700: oklch(0.355 0.01 150);
+  --graphite-600: oklch(0.47 0.012 150);
+  --graphite-400: oklch(0.72 0.012 150);
+  --graphite-200: oklch(0.86 0.008 150);
+  --graphite-50: oklch(0.955 0.005 150);
+
+  /* the vest: ISO 20471 fluorescent yellow-green */
+  --fluoro: oklch(0.9 0.21 124);
+  --fluoro-deep: oklch(0.78 0.2 126);
+  --fluoro-ink: oklch(0.2 0.04 125);      /* ink printed on the vest */
+  --fluoro-ink-soft: oklch(0.32 0.06 125);
+
+  /* retroreflective tape: a flat, matte printed material (#d4d9d6) */
+  --tape: oklch(0.87 0.004 160);
+
+  /* states, laid over the world only where they carry meaning */
+  --state-ok: oklch(0.76 0.15 155);
+  --state-run: var(--fluoro);
+  --state-wait: oklch(0.72 0.02 150);
+  --state-warn: oklch(0.82 0.15 78);
+  --state-err: oklch(0.7 0.19 38);        /* hi-vis orange, not alarm red */
+
+  /* data series. 1 is the vest (single-series fills); 2–4 are the categorical
+     set validated for CVD separation on this ground (dataviz validate_palette,
+     dark band L 0.48–0.67): ocean, magenta, violet. None reuse a state colour. */
+  --chart-1: var(--fluoro);
+  --chart-2: #008cba;
+  --chart-3: #d84497;
+  --chart-4: #6b4ec7;
+  --chart-5: #76a713;
+
+  /* shadcn semantic tokens */
+  --radius: 0.375rem;
+  --background: var(--graphite-950);
+  --foreground: var(--graphite-50);
+  --card: var(--graphite-900);
+  --card-foreground: var(--graphite-50);
+  --popover: var(--graphite-850);
+  --popover-foreground: var(--graphite-50);
+  --primary: var(--fluoro);
+  --primary-foreground: var(--fluoro-ink);
+  --secondary: var(--graphite-800);
+  --secondary-foreground: var(--graphite-50);
+  --muted: var(--graphite-850);
+  --muted-foreground: var(--graphite-400);
+  --accent: var(--graphite-800);
+  --accent-foreground: var(--graphite-50);
+  --destructive: var(--state-err);
+  --border: var(--graphite-800);
+  --input: var(--graphite-700);
+  --ring: var(--fluoro);
+}
+
+@theme inline {
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-label: "Barlow Semi Condensed", "Barlow", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-fluoro: var(--fluoro);
+  --color-fluoro-deep: var(--fluoro-deep);
+  --color-fluoro-ink: var(--fluoro-ink);
+  --color-fluoro-ink-soft: var(--fluoro-ink-soft);
+  --color-tape: var(--tape);
+  --color-graphite-950: var(--graphite-950);
+  --color-graphite-900: var(--graphite-900);
+  --color-graphite-850: var(--graphite-850);
+  --color-graphite-800: var(--graphite-800);
+  --color-graphite-700: var(--graphite-700);
+  --color-graphite-600: var(--graphite-600);
+  --color-graphite-400: var(--graphite-400);
+  --color-graphite-200: var(--graphite-200);
+  --color-state-ok: var(--state-ok);
+  --color-state-run: var(--state-run);
+  --color-state-wait: var(--state-wait);
+  --color-state-warn: var(--state-warn);
+  --color-state-err: var(--state-err);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/60; }
+  html { font-size: 14px; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "tnum" 0;
+  }
+  /* Every figure is tabular mono: metrics, counts, ids, durations. */
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .label { font-family: var(--font-label); }
+  ::selection { background: color-mix(in oklch, var(--fluoro) 35%, transparent); }
+}
+
+/* ── The signature: retroreflective tape ──────────────────────────────────
+ * Silver band, fluoro hairlines either side, exactly like a vest's tape.
+ * Marks the one thing you are watching: the focused job, the open row.
+ * When the thing it marks changes state, light catches it once (.band-catch).
+ */
+@layer components {
+  .band {
+    position: relative;
+    background: var(--tape);
+    color: var(--graphite-950);
+    box-shadow: 0 -2px 0 var(--fluoro), 0 2px 0 var(--fluoro);
+  }
+  .band-v { position: relative; }
+  tr.band-v { background: var(--graphite-850); }
+  tr.band-v > td:first-child { position: relative; }
+  tr.band-v > td:first-child::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 4px;
+    background: linear-gradient(90deg, var(--fluoro) 0 1px, var(--tape) 1px 3px, var(--fluoro) 3px 4px);
+  }
+  :not(tr).band-v::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 4px;
+    background: linear-gradient(90deg, var(--fluoro) 0 1px, var(--tape) 1px 3px, var(--fluoro) 3px 4px);
+  }
+  .band-catch::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 30%, oklch(1 0 0 / 0.75) 50%, transparent 70%);
+    background-size: 250% 100%;
+    background-position: 120% 0;
+    animation: catch 900ms cubic-bezier(0.2, 0.7, 0.2, 1) 1;
+  }
+  @keyframes catch {
+    to { background-position: -30% 0; }
+  }
+  .pulse-run {
+    animation: pulse-run 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse-run {
+    50% { opacity: 0.35; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .band-catch::after, .pulse-run { animation: none; }
+  }
+}

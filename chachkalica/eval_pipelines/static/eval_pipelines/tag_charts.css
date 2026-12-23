@@ -1,0 +1,159 @@
+/* Charts for tag analytics and the eval compare page.
+
+   Colour is carried by tokens, not literals: the series slots are the
+   reference categorical order (fixed, never cycled); ink, hairlines and
+   surfaces come from the admin's own variables.
+
+   Only the dark-surface steps are defined, deliberately. fleet-theme.css pins
+   this admin to its green-on-black palette for auto, light *and* dark, so a
+   light-surface step would only ever be drawn on black. These eight were
+   validated against that surface (#0b0f0b): lightness band, chroma, adjacent
+   CVD separation >= 8.4, normal-vision >= 19.3, contrast >= 3:1. If the admin
+   ever gets a real light theme, add the light steps back under it. */
+
+:root {
+  --tgc-series-1: #3987e5;
+  --tgc-series-2: #d95926;
+  --tgc-series-3: #199e70;
+  --tgc-series-4: #c98500;
+  --tgc-series-5: #d55181;
+  --tgc-series-6: #008300;
+  --tgc-series-7: #9085e9;
+  --tgc-series-8: #e66767;
+  --tgc-grid: rgba(255, 255, 255, 0.08);
+  --tgc-card-bg: var(--body-bg, #0b0f0b);
+  --tgc-card-border: var(--hairline-color, #1d2a20);
+  --tgc-soft-bg: var(--darkened-bg, #0f1a12);
+}
+
+.tgc-grid { display: grid; gap: 16px; margin: 12px 0 18px;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+.tgc-card { border: 1px solid var(--tgc-card-border); border-radius: 8px;
+            background: var(--tgc-card-bg); padding: 14px 16px 10px; min-width: 0; }
+.tgc-card.wide { grid-column: 1 / -1; }
+.tgc-card h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: var(--body-fg); }
+.tgc-card .sub { margin: 0 0 8px; font-size: 12px; color: var(--body-quiet-color); line-height: 1.45; }
+.tgc-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start;
+            flex-wrap: wrap; }
+.tgc-head select { font-size: 12px; }
+.tgc-plot { position: relative; height: 250px; }
+.tgc-plot.tall { height: 300px; }
+.tgc-hist { position: relative; height: 72px; margin-top: 2px; }
+.tgc-shape { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--tgc-card-border); }
+.tgc-shape h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--body-fg); }
+.tgc-caption { font-size: 11px; color: var(--body-quiet-color); margin: 6px 0 0; line-height: 1.45; }
+.tgc-caption b { color: var(--body-fg); font-weight: 600; }
+.tgc-status { font-size: 12px; color: var(--body-quiet-color); padding: 30px 0; text-align: center; }
+.tgc-card details { margin: 8px 0 2px; }
+.tgc-card details summary { font-size: 12px; color: var(--body-quiet-color); cursor: pointer; }
+.tgc-badges { display: inline-flex; gap: 5px; margin-left: 6px; vertical-align: 1px; }
+.tgc-badge { font-size: 10px; font-weight: 500; padding: 1px 6px; border-radius: 9px;
+             border: 1px solid var(--tgc-card-border); color: var(--body-quiet-color);
+             background: var(--tgc-soft-bg); white-space: nowrap; }
+.tgc-headline { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 2px 0 8px; }
+.tgc-headline .k { font-size: 11px; color: var(--body-quiet-color); }
+.tgc-headline .v { font-size: 18px; font-weight: 600; color: var(--body-fg);
+                   font-variant-numeric: tabular-nums; }
+.tgc-legend-note { font-size: 11px; color: var(--body-quiet-color); }
+.tgc-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+                margin: 8px 0; font-size: 12px; color: var(--body-quiet-color); }
+
+/* What sits behind a bin, bar or table cell (tag_members.js). Found/missed
+   reuse the image outlines' own colours so a tile and its frame agree. */
+:root {
+  --tgm-found: #3caf50;
+  --tgm-missed: #e63232;
+  --tgm-pred: #288cd7;
+  --tgm-fp: #ff9600;
+}
+.tgm-panel { border: 1px solid var(--tgc-card-border); border-radius: 8px; background: var(--tgc-soft-bg);
+             padding: 10px 12px; margin: 10px 0; }
+.tgm-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px;
+            color: var(--body-quiet-color); margin-bottom: 8px; }
+.tgm-head b { color: var(--body-fg); font-weight: 600; }
+.tgm-toggle { cursor: pointer; user-select: none; }
+.tgm-close { margin-left: auto; padding: 2px 9px !important; }
+.tgm-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.tgm-tile { position: relative; margin: 0; cursor: pointer; border: 1px solid var(--tgc-card-border); border-radius: 6px;
+            overflow: hidden; background: var(--tgc-card-bg); }
+.tgm-tile:hover { border-color: var(--tgc-series-1); }
+.tgm-tile.bad { border-left: 3px solid var(--tgm-missed); }
+.tgm-tile img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #000; }
+.tgm-tile.broken img { visibility: hidden; }
+.tgm-tile figcaption { padding: 4px 6px 5px; font-size: 11px; line-height: 1.35; }
+.tgm-name { display: block; color: var(--body-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tgm-detail { display: block; color: var(--body-quiet-color); }
+.tgm-more { margin-top: 8px; }
+.tgm-empty { font-size: 12px; color: var(--body-quiet-color); }
+
+.tgm-lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, 0.82);
+                display: flex; gap: 14px; padding: 18px; }
+.tgm-lightbox[hidden] { display: none; }
+.tgm-frame { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.tgm-frame img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tgm-side { width: 300px; flex: none; overflow-y: auto; background: var(--tgc-card-bg);
+            border: 1px solid var(--tgc-card-border); border-radius: 8px; padding: 12px 14px; font-size: 12px; }
+.tgm-side h3 { margin: 0 0 4px; font-size: 13px; color: var(--body-fg); word-break: break-all; }
+.tgm-status, .tgm-legend { color: var(--body-quiet-color); line-height: 1.6; }
+.tgm-legend .k { display: inline-block; width: 10px; height: 10px; border: 2px solid; margin: 0 4px 0 8px;
+                 vertical-align: -1px; }
+.tgm-legend .k:first-child { margin-left: 0; }
+.tgm-legend .found { border-color: var(--tgm-found); }
+.tgm-legend .missed { border-color: var(--tgm-missed); }
+.tgm-legend .pred { border-color: var(--tgm-pred); border-width: 1px; }
+.tgm-legend .fp { border-color: var(--tgm-fp); border-width: 1px; }
+.tgm-legend .focus { border-color: #fff; }
+.tgm-nav { display: flex; gap: 6px; margin: 8px 0; }
+.tgm-tags { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.tgm-tags dt { color: var(--body-quiet-color); }
+.tgm-tags dd { margin: 0; color: var(--body-fg); }
+.tgm-tags .tgm-scope { grid-column: 1 / -1; margin-top: 6px; font-weight: 600; color: var(--body-fg);
+                       text-transform: uppercase; font-size: 10px; letter-spacing: .04em; }
+.tgm-quiet { grid-column: 1 / -1; color: var(--body-quiet-color) !important; }
+@media (max-width: 760px) {
+  .tgm-lightbox { flex-direction: column; padding: 10px; }
+  .tgm-side { width: auto; max-height: 40vh; }
+}
+
+/* Anything that opens a panel says so. */
+[data-members], tr[data-value], td[data-clauses] { cursor: pointer; }
+tr[data-value]:hover td, tr[data-value]:hover th, td[data-clauses]:hover, [data-members]:hover { outline: 1px solid var(--tgc-series-1); outline-offset: -1px; }
+.tgm-selected td, .tgm-selected th, td.tgm-selected, .tile.tgm-selected { box-shadow: inset 0 0 0 2px var(--tgc-series-1); }
+
+/* VLM label review (tag_members.js): a verdict chip on each judged tile, a
+   flag on each re-annotated one, and the same flag on every bucket holding
+   one. Magenta is the colour the VLM's own boxes are drawn in. */
+:root { --tgm-vlm: #c83ce6; }
+.tgm-vlm { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12px;
+           margin: -2px 0 8px; color: var(--body-quiet-color); }
+.tgm-vlm-status { color: var(--body-quiet-color); }
+.tgm-vlm-chip { position: absolute; top: 4px; right: 4px; font-size: 10.5px; font-weight: 600;
+                padding: 1px 6px; border-radius: 9px; color: #fff; background: #666; }
+.tgm-vlm-chip.inline { position: static; display: inline-block; }
+.tgm-vlm-chip.low { background: #2e7d32; }
+.tgm-vlm-chip.mid { background: #b8860b; }
+.tgm-vlm-chip.high { background: #c62828; }
+.tgm-vlm-chip.error { background: #555; }
+.tgm-vlm-chip.busy { background: #4a6a8c; }
+.tgm-reann { position: absolute; top: 4px; left: 4px; font-size: 10.5px; font-weight: 600;
+             padding: 1px 6px; border-radius: 9px; color: #fff; background: var(--tgm-vlm); }
+.tgm-tile.reannotated { border-color: var(--tgm-vlm); }
+.tgm-legend .vlm { border-color: var(--tgm-vlm); }
+.tgm-review { margin: 8px 0; padding: 8px 0; border-top: 1px solid var(--tgc-card-border);
+              border-bottom: 1px solid var(--tgc-card-border); }
+.tgm-review h4 { margin: 0 0 4px; font-size: 12px; color: var(--body-fg); }
+.tgm-review p { margin: 4px 0; line-height: 1.45; color: var(--body-fg); }
+.tgm-review .tgm-nav { flex-wrap: wrap; }
+.tgm-review select { max-width: 100%; }
+.tgm-error { color: #c62828 !important; }
+.tgm-reann-note { color: var(--tgm-vlm) !important; }
+.tgv-flag { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 600;
+            padding: 0 6px; border-radius: 9px; color: #fff; background: var(--tgm-vlm); }
+.tgv-card-flag { font-size: 12px; color: var(--tgm-vlm); margin: 2px 0 6px; }
+.tgm-tags.vlm { grid-template-columns: auto 1fr 1fr; }
+.tgm-tags .tgm-col { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em;
+                     color: var(--body-quiet-color); margin-top: 4px; }
+.tgm-tags .tgm-vlm-tag.agree { color: #2e7d32; }
+.tgm-tags .tgm-vlm-tag.disagree { color: #c62828; font-weight: 600; }
+.tgm-tags .tgm-tag-sum { margin-top: 6px; }
+.tgm-tags .tgm-blank { color: var(--body-quiet-color); }

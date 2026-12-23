@@ -1,0 +1,12 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div style="max-width: 760px">
+  <p>These two evals cannot be put head to head:</p>
+  <ul>
+    {% for problem in problems %}<li>{{ problem }}</li>{% endfor %}
+  </ul>
+  <p>A: {{ eval_a }}<br>B: {{ eval_b }}</p>
+  <p><a href="../" class="button cancel-link">Back to eval runs</a></p>
+</div>
+{% endblock %}

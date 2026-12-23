@@ -1,0 +1,35 @@
+{% if run_on_pool %}
+  <div class="form-row">
+    <label for="run_on">Run on:</label>
+    <select name="run_on" id="run_on">
+      <option value="">Any free GPU (pool)</option>
+      <option value="local"{% if values.run_on == "local" %} selected{% endif %}>This box only</option>
+      {% for node in run_on_nodes %}
+        <option value="{{ node.pk }}"{% if values.run_on == node.pk|stringformat:"s" %} selected{% endif %}>
+          Build node {{ node.name }} only{% if node.gpu_name %} — {{ node.gpu_name }}{% endif %}{% if node.last_status != "ok" %} — last ping: {{ node.last_status }}{% endif %}{% if not node.can_compute %} — build-only?{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <p class="help">The job waits in the GPU pool's queue and starts on the first free
+    GPU — this box or a build node (Training → GPU jobs shows the queue). Pick one
+    machine to wait for that machine only. On a build node the inputs are copied there
+    first (only what it doesn't already have) and the results come back here. A machine
+    that goes down mid-run costs only the minutes since its last checkpoint: the run
+    resumes on the next free GPU.</p>
+  </div>
+{% elif run_on_nodes %}
+  <div class="form-row">
+    <label for="run_on">Run on:</label>
+    <select name="run_on" id="run_on">
+      <option value="">This box (local trainer)</option>
+      {% for node in run_on_nodes %}
+        <option value="{{ node.pk }}"{% if values.run_on == node.pk|stringformat:"s" %} selected{% endif %}>
+          Build node {{ node.name }}{% if node.gpu_name %} — {{ node.gpu_name }}{% endif %}{% if node.last_status != "ok" %} — last ping: {{ node.last_status }}{% endif %}{% if not node.can_compute %} — build-only?{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <p class="help">A build node is another machine's GPU. The inputs are copied
+    there first (only what it doesn't already have), and the results come back here
+    and are deleted from the node. It runs one job at a time.</p>
+  </div>
+{% endif %}

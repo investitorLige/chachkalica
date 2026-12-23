@@ -1,0 +1,76 @@
+# ENGINE build node: builds DeepStream/Triton TensorRT engines and whole VMS
+# bundles on THIS machine's GPU, and does nothing else (no training, no evals, no
+# chachak bundles). Django sends the ONNX, gets back the engine (build kind
+# "triton_engine") or the engine plus the finished VMS bundle ("triton_bundle").
+#
+# Built ON NVIDIA's DeepStream 9.1 image, the runtime the VMS team runs, rather
+# than on the trainer: the engine is compiled by exactly the libnvinfer
+# 10.16.0.72 that will load it, and the image carries DeepStream's headers, which
+# the bundle's parser library (deepstream/dsrunner/parser/) compiles against. The
+# Python stack is the ds-eval service's (deepstream/requirements.txt: TensorRT
+# 10.16, ModelOpt for D-FINE), so a node engine and a Django-box engine come out of
+# the same build step (deepstream/dsrunner/build.py).
+#
+# Do not build this by hand — buildnode/make_engine_blob.sh does it, bakes in the
+# token Django expects, and packs it with its installer:
+#
+#   buildnode/make_engine_blob.sh      # -> dist/chachkalica-engine-node-<date>.tar
+#
+FROM nvcr.io/nvidia/deepstream:9.1-triton-multiarch
+
+# ds-eval's pins first (shared layer with deepstream/Dockerfile*), then the node
+# service on top. The constraint keeps the service's deps from moving numpy off
+# 1.26 (DeepStream's tritonserver package needs numpy<2) or TensorRT off the pin.
+COPY deepstream/requirements.txt /opt/ds-eval/requirements.txt
+RUN pip install --no-cache-dir --break-system-packages -r /opt/ds-eval/requirements.txt
+# pip refuses extras in a constraints file (nvidia-modelopt[onnx]): strip them.
+RUN sed 's/\[[^]]*\]//' /opt/ds-eval/requirements.txt > /opt/ds-eval/constraints.txt \
+    && pip install --no-cache-dir --break-system-packages -c /opt/ds-eval/constraints.txt \
+         fastapi "uvicorn[standard]" python-multipart httpx nvidia-ml-py \
+    && python3 -c "import numpy, tensorrt, onnx, modelopt.onnx.autocast, fastapi, pynvml; \
+assert numpy.__version__.startswith('1.'), numpy.__version__; \
+assert tensorrt.__version__ == '10.16.0.72', tensorrt.__version__; \
+print('engine node deps ok', numpy.__version__, tensorrt.__version__)"
+
+# The code: the node service, the DeepStream build/bundle step, and the trainer's
+# trt_export builder that dsrunner/build.py drives.
+COPY buildnode/ /app/buildnode/
+COPY deepstream/dsrunner/ /app/deepstream/dsrunner/
+COPY friendy_chachkalica/ /app/friendy_chachkalica/
+
+# The token Django presents. Baked in on purpose (see Dockerfile.full); override
+# with -e at run time.
+ARG BUILDNODE_TOKEN
+RUN test -n "${BUILDNODE_TOKEN}" || (echo "BUILDNODE_TOKEN build arg is required" >&2; exit 1)
+
+ENV BUILDNODE_TOKEN=${BUILDNODE_TOKEN} \
+    BUILDNODE_ROLE=engines \
+    BUILDNODE_PORT=8300 \
+    BUILDNODE_WORK_DIR=/var/lib/buildnode/builds \
+    BUILDNODE_PARSER_CACHE=/var/lib/buildnode/parsers \
+    BUILDNODE_CACHE_DIR=/var/lib/buildnode/person-cache \
+    BUILDNODE_PERSON_DIR=/opt/buildnode/person \
+    PYTHONPATH=/app \
+    PYTHONUNBUFFERED=1 \
+    PYTHONFAULTHANDLER=1
+
+# Fail the IMAGE build, not the first export: the service imports, the DeepStream
+# TensorRT is the pin, and the parser library compiles against these headers.
+# (No GPU at build time; only imports and the C++ compile are checked.)
+WORKDIR /app
+RUN python3 -c "import buildnode.service; from buildnode import triton, settings; \
+assert settings.ROLE == 'engines', settings.ROLE; \
+i = triton.describe(block=True); print('triton:', i); \
+assert i['available'] and i['bundle'], i" \
+    && cd /app/deepstream && python3 -c "from pathlib import Path; \
+from dsrunner.bundle import compile_parser; \
+print('parser:', compile_parser(Path('/var/lib/buildnode/parsers')))"
+
+EXPOSE 8300
+# One worker on purpose: the GPU lock that serializes builds is in-process.
+# The DeepStream image's entrypoint (deepstream/entrypoint.sh) forwards its
+# arguments as an UNQUOTED $@, which splits `sh -c "exec uvicorn ..."` into words
+# and runs a bare `exec`: the container exits 0 having started nothing. NVIDIA's
+# inner entrypoint quotes "$@" properly, so use that one directly.
+ENTRYPOINT ["/opt/nvidia/nvidia_entrypoint.sh"]
+CMD ["sh", "-c", "exec uvicorn buildnode.service:app --host 0.0.0.0 --port ${BUILDNODE_PORT} --workers 1"]

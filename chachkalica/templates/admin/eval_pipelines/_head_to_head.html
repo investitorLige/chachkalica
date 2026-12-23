@@ -1,0 +1,169 @@
+{# Head-to-head sections at the top of the compare page — see CombinedEvalAdmin.compare_two_view. #}
+<style>
+  .h2h-who { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch;
+             margin: 8px 0 14px; }
+  .h2h-who .side { border: 1px solid var(--hairline-color, #ddd); border-radius: 8px;
+                   padding: 10px 14px; background: var(--darkened-bg, #f8f8f8); }
+  .h2h-who .side .tag { font-size: 12px; font-weight: 700; letter-spacing: .06em;
+                        color: var(--body-quiet-color, #777); }
+  .h2h-who .side .name { font-size: 15px; font-weight: 600; margin: 2px 0; }
+  .h2h-who .vs { align-self: center; font-weight: 700; color: var(--body-quiet-color, #777); }
+  .h2h-verdict { font-size: 15px; padding: 10px 14px; border: 1px solid var(--hairline-color, #cfd8cf); border-radius: 8px; font-weight: 600;
+                 background: var(--darkened-bg, #f4f9f4); margin: 8px 0 12px; }
+  .h2h-warn { border: 1px solid #e0c060; border-radius: 6px; background: #fff8e1; color: #4a3a00;
+              padding: 8px 12px; margin: 6px 0; font-size: 12px; }
+  .ev-cmp td.gain { color: #1b7f3b; font-weight: 700; }
+  .ev-cmp td.loss { color: #c62828; font-weight: 700; }
+  .ev-cmp td.na, .ev-cmp td.flat { color: var(--body-quiet-color, #999); }
+  .h2h-tiles { display: grid; gap: 10px; margin: 10px 0;
+               grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .h2h-tiles .tile { border: 1px solid var(--hairline-color, #ddd); border-radius: 8px;
+                     padding: 8px 12px; background: var(--darkened-bg, #f8f8f8); }
+  .h2h-tiles .k { font-size: 12px; color: var(--body-quiet-color, #777); }
+  .h2h-tiles .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .h2h-tiles .s { font-size: 12px; color: var(--body-quiet-color, #777); }
+  .h2h-tiles .tile.b .v { color: #1b7f3b; }
+  .h2h-tiles .tile.a .v { color: #c62828; }
+  .h2h-bar { display: flex; height: 12px; border-radius: 3px; overflow: hidden; margin: 6px 0 2px;
+             max-width: 720px; }
+  .h2h-bar span { display: block; height: 100%; }
+  .h2h-bar .both { background: #8fbf9a; } .h2h-bar .only_b { background: #1b7f3b; }
+  .h2h-bar .only_a { background: #c62828; } .h2h-bar .neither { background: #bbb; }
+  .h2h-legend { font-size: 12px; color: var(--body-quiet-color, #777); display: flex; gap: 14px;
+                flex-wrap: wrap; }
+  .h2h-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px;
+                  margin-right: 4px; vertical-align: -1px; }
+  .h2h-gallery { display: grid; gap: 16px; margin: 10px 0 18px; }
+  .h2h-pair { border: 1px solid var(--hairline-color, #ddd); border-radius: 8px; padding: 8px 10px; }
+  .h2h-pair .cap { font-size: 12px; margin-bottom: 6px; display: flex; justify-content: space-between;
+                   gap: 10px; flex-wrap: wrap; }
+  .h2h-pair .cap code { font-size: 12px; }
+  .h2h-pair .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .h2h-pair figure { margin: 0; }
+  .h2h-pair figcaption { font-size: 12px; color: var(--body-quiet-color, #777); margin-bottom: 3px; }
+  .h2h-pair img { width: 100%; display: block; background: #111; min-height: 80px; border-radius: 4px; }
+  @media (max-width: 700px) {
+    .h2h-who { grid-template-columns: 1fr; } .h2h-who .vs { display: none; }
+    .h2h-pair .imgs { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="h2h-who">
+  <div class="side">
+    <div class="tag">A · BASELINE</div>
+    <div class="name">{{ h2h.a.model }}</div>
+    <span class="arch">{{ h2h.a.arch }} · {{ h2h.a.kind }} eval #{{ h2h.a.orig_id }}{% if h2h.a.evaluated_at %} · evaluated {{ h2h.a.evaluated_at }}{% endif %}</span>
+  </div>
+  <div class="vs">vs</div>
+  <div class="side">
+    <div class="tag">B · CHALLENGER</div>
+    <div class="name">{{ h2h.b.model }}</div>
+    <span class="arch">{{ h2h.b.arch }} · {{ h2h.b.kind }} eval #{{ h2h.b.orig_id }}{% if h2h.b.evaluated_at %} · evaluated {{ h2h.b.evaluated_at }}{% endif %}</span>
+  </div>
+</div>
+<p class="note">Both scored on <strong>{{ h2h.a.dataset }}</strong>. Every delta is B − A; green means B
+  is better, red means A is. <a href="{{ h2h.swap_url }}">Swap A and B</a></p>
+{% for warning in h2h.warnings %}<div class="h2h-warn">{{ warning }}</div>{% endfor %}
+
+<div class="h2h-verdict">{{ h2h.overview.verdict }}</div>
+
+<h2>Overview</h2>
+<table>
+  <thead><tr><th class="rowlabel">Metric</th><th>A</th><th>B</th><th>Δ (B − A)</th></tr></thead>
+  <tbody>
+    {% for row in h2h.overview.rows %}
+      <tr>
+        <td class="rowlabel">{{ row.label }}</td>
+        <td{% if row.a is None %} class="na"{% endif %}>{{ row.a_text }}</td>
+        <td{% if row.b is None %} class="na"{% endif %}>{{ row.b_text }}</td>
+        <td class="{% if row.better == 'b' %}gain{% elif row.better == 'a' %}loss{% else %}flat{% endif %}">{{ row.delta_text }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>What changed hands</h2>
+{% if h2h.paired_error %}
+  <div class="h2h-warn">{{ h2h.paired_error }}</div>
+{% else %}{% with p=h2h.paired %}
+  <p class="note">Every labelled box, paired across the two evals. A box counts as found when the
+    model's box matches it at IoU ≥ {{ p.iou }} and the eval's own confidence
+    (A ≥ {{ p.score_threshold_a }}, B ≥ {{ p.score_threshold_b }}) — the same boxes the recall above counts.</p>
+  <div class="h2h-tiles">
+    <div class="tile"><div class="k">Found by both</div><div class="v">{{ p.boxes.both }}</div><div class="s">of {{ p.boxes.total }} labelled boxes</div></div>
+    <div class="tile b"><div class="k">Only B found</div><div class="v">{{ p.boxes.only_b }}</div><div class="s">B's gains</div></div>
+    <div class="tile a"><div class="k">Only A found</div><div class="v">{{ p.boxes.only_a }}</div><div class="s">B's regressions</div></div>
+    <div class="tile"><div class="k">Neither found</div><div class="v">{{ p.boxes.neither }}</div><div class="s">missed by both</div></div>
+    <div class="tile"><div class="k">False positives</div><div class="v">{{ p.false_positives.a }} → {{ p.false_positives.b }}</div><div class="s">A → B, at each eval's confidence</div></div>
+  </div>
+  {% if p.boxes.total %}
+  <div class="h2h-bar" title="both / only B / only A / neither">
+    <span class="both" style="flex: {{ p.boxes.both }}"></span>
+    <span class="only_b" style="flex: {{ p.boxes.only_b }}"></span>
+    <span class="only_a" style="flex: {{ p.boxes.only_a }}"></span>
+    <span class="neither" style="flex: {{ p.boxes.neither }}"></span>
+  </div>
+  <div class="h2h-legend"><span><i class="both" style="background:#8fbf9a"></i>both</span>
+    <span><i style="background:#1b7f3b"></i>only B</span><span><i style="background:#c62828"></i>only A</span>
+    <span><i style="background:#bbb"></i>neither</span></div>
+  {% endif %}
+  <p>{{ p.boxes.chance_note }}</p>
+  <p class="note">Images: B makes fewer mistakes on <strong>{{ p.images.b_better }}</strong>, A on
+    <strong>{{ p.images.a_better }}</strong>; {{ p.images.tied_wrong }} have the same number of mistakes
+    and {{ p.images.clean }} are perfect for both (a mistake is a missed box or a false positive).
+    {% if p.images.only_in_a or p.images.only_in_b %}{{ p.images.only_in_a }} image(s) only A scored and
+    {{ p.images.only_in_b }} only B scored were left out.{% endif %}
+    {% if p.unpaired_boxes %}{{ p.unpaired_boxes }} box(es) of A had no counterpart in B and were left out.{% endif %}</p>
+
+  {% if p.class_rows|length > 1 %}
+  <table>
+    <thead><tr><th class="rowlabel">Class</th><th>both</th><th>only B</th><th>only A</th><th>neither</th><th>net for B</th><th>sign test p</th></tr></thead>
+    <tbody>
+      {% for row in p.class_rows %}
+        <tr>
+          <td class="rowlabel">{{ row.class_name }}</td>
+          <td>{{ row.both }}</td><td>{{ row.only_b }}</td><td>{{ row.only_a }}</td><td>{{ row.neither }}</td>
+          <td class="{% if row.net > 0 %}gain{% elif row.net < 0 %}loss{% else %}flat{% endif %}">{% if row.net > 0 %}+{% endif %}{{ row.net }}</td>
+          <td{% if row.p_value is None %} class="na"{% endif %}>{% if row.p_value is None %}—{% else %}{{ row.p_value|floatformat:3 }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+{% endwith %}{% endif %}
+
+{% if h2h.class_deltas %}
+<h2>Per-class deltas</h2>
+<p class="note">Biggest AP@50 move first.</p>
+<table>
+  <thead>
+    <tr><th class="rowlabel">Class</th>
+      <th>AP@50 A</th><th>B</th><th>Δ</th>
+      <th>AP@50-95 Δ</th><th>Precision Δ</th><th>Recall Δ</th></tr>
+  </thead>
+  <tbody>
+    {% for row in h2h.class_deltas %}
+      <tr>
+        <td class="rowlabel">{{ row.class_name }}</td>
+        <td>{{ row.ap50.a_text }}</td><td>{{ row.ap50.b_text }}</td>
+        <td class="{% if row.ap50.better == 'b' %}gain{% elif row.ap50.better == 'a' %}loss{% else %}flat{% endif %}">{{ row.ap50.delta_text }}</td>
+        <td class="{% if row.ap50_95.better == 'b' %}gain{% elif row.ap50_95.better == 'a' %}loss{% else %}flat{% endif %}">{{ row.ap50_95.delta_text }}</td>
+        <td class="{% if row.precision.better == 'b' %}gain{% elif row.precision.better == 'a' %}loss{% else %}flat{% endif %}">{{ row.precision.delta_text }}</td>
+        <td class="{% if row.recall.better == 'b' %}gain{% elif row.recall.better == 'a' %}loss{% else %}flat{% endif %}">{{ row.recall.delta_text }}</td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if h2h.paired %}{% with p=h2h.paired %}
+<h2>Where B did better</h2>
+<p class="note">Images where B makes the fewest mistakes compared with A, most improved first. Each
+  frame shows that model's boxes: labelled boxes green when found and red when missed; predictions blue,
+  orange where they matched nothing.</p>
+{% include "admin/eval_pipelines/_head_to_head_gallery.html" with rows=p.b_better total=p.images.b_better %}
+
+<h2>Where A did better</h2>
+<p class="note">Images where B regressed: more misses or false positives than A, worst first.</p>
+{% include "admin/eval_pipelines/_head_to_head_gallery.html" with rows=p.a_better total=p.images.a_better %}
+{% endwith %}{% endif %}

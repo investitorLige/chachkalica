@@ -1,0 +1,27 @@
+# A front on another machine: the UI and its CPU work, no GPU services.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.front.yml up -d --build \
+#     web worker metrics-worker gpu-worker
+#
+# Open http://<this machine>:9000/app/ and attach it to the data machine. The setup
+# code it asks for is in `docker compose logs web`. Set DJANGO_CSRF_TRUSTED_ORIGINS in
+# .env to this machine's own address first, e.g. http://192.0.2.60:9000.
+#
+# The base weights come from the data machine, so ./models is not mounted: the
+# entrypoint points /app/models at them instead.
+x-front: &front
+  entrypoint:
+    - sh
+    - -c
+    - '[ -L /app/models ] || { rm -rf /app/models && ln -s data/models/pretrained /app/models; }; exec "$$@"'
+    - --
+  volumes: !override
+    - ./chachkalica/data:/app/data:rslave
+    - ./front:/app/front
+    - /var/run/docker.sock:/var/run/docker.sock
+
+services:
+  web: *front
+  worker: *front
+  metrics-worker: *front
+  gpu-worker: *front

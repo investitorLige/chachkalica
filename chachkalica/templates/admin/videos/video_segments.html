@@ -1,0 +1,86 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_charts.css' %}">
+<style>
+  .vsg { max-width: 1100px; }
+  .vsg .meta { font-size: 12px; color: var(--body-quiet-color); margin: 4px 0 10px; }
+  .vsg .player { background: #000; border-radius: 6px; overflow: hidden; }
+  .vsg .player video { width: 100%; display: block; max-height: 60vh; }
+  .vsg .timeline { position: relative; height: 46px; margin: 8px 0 2px; cursor: pointer;
+                   background: var(--tgc-soft-bg); border: 1px solid var(--tgc-card-border);
+                   border-radius: 4px; }
+  .vsg .timeline svg { width: 100%; height: 100%; display: block; }
+  .vsg .timeline .seg { opacity: 0.8; }
+  .vsg .timeline .pending { fill: var(--body-quiet-color); opacity: 0.35; }
+  .vsg .timeline .head { stroke: var(--body-fg); stroke-width: 1.5; }
+  .vsg .axis { display: flex; justify-content: space-between; font-size: 10px;
+               color: var(--body-quiet-color); font-variant-numeric: tabular-nums; }
+  .vsg .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 0;
+              font-size: 12px; color: var(--body-fg); }
+  .vsg .bar .now { font-variant-numeric: tabular-nums; min-width: 160px; }
+  .vsg kbd { border: 1px solid var(--tgc-card-border); border-radius: 3px; padding: 0 4px;
+             font-size: 11px; background: var(--tgc-soft-bg); }
+  .vsg table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .vsg th { text-align: left; color: var(--body-quiet-color); font-weight: 500; }
+  .vsg td, .vsg th { padding: 4px 6px; border-bottom: 1px solid var(--tgc-card-border); }
+  .vsg td input[type=number] { width: 84px; }
+  .vsg td input.note { width: 100%; }
+  .vsg .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px;
+                 margin-right: 4px; }
+  .vsg .status { font-size: 12px; margin-left: 8px; }
+  .vsg .status.error { color: var(--tgc-series-8); }
+  .vsg .help { font-size: 12px; color: var(--body-quiet-color); line-height: 1.5; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="vsg" id="vsg" data-stream-url="{{ stream_url }}" data-csrf="{{ csrf_token }}">
+  <p class="meta"><a href="{{ change_url }}">← {{ video.name }}</a>
+    {% if video.negative_in_sets.exists %} · <strong>this clip is marked negative in {{ video.negative_in_sets.all|join:", " }}</strong> — it already counts as
+    "nothing happens"; segments on it are ignored by video evals{% endif %}</p>
+
+  <p class="help">Mark every stretch where something a model should alert on is happening. Play or
+    scrub to where it starts and press <kbd>I</kbd>, to where it ends and press <kbd>O</kbd>, then
+    <kbd>Enter</kbd> to add it with the selected class. <kbd>,</kbd> / <kbd>.</kbd> step 0.1 s,
+    <kbd>Space</kbd> plays and pauses. Video evals score alerts against these once
+    <em>all incidents marked</em> is ticked: until then an unmarked incident would count as a
+    false alarm.</p>
+
+  {% if not exists %}<p class="errornote">The file for this video is not on disk.</p>{% endif %}
+  <div class="player"><video id="player" src="{{ stream_url }}" controls preload="metadata"
+       playsinline></video></div>
+  <div class="timeline" id="timeline"><svg id="tl" viewBox="0 0 1000 100"
+       preserveAspectRatio="none"></svg></div>
+  <div class="axis"><span>0:00</span><span id="duration"></span></div>
+
+  <div class="bar">
+    <span class="now" id="now">0:00.0</span>
+    <label>Class
+      <select id="cls">
+        {% for name in classes %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        <option value="__other">other…</option>
+      </select>
+    </label>
+    <input type="text" id="cls-other" placeholder="class name" style="display:none" size="14">
+    <button type="button" class="button" id="btn-in">In <kbd>I</kbd></button>
+    <button type="button" class="button" id="btn-out">Out <kbd>O</kbd></button>
+    <span id="pending">—</span>
+    <button type="button" class="button" id="btn-add">Add <kbd>Enter</kbd></button>
+  </div>
+
+  <table id="segments"></table>
+
+  <div class="bar">
+    <label><input type="checkbox" id="complete" {% if video.incidents_marked %}checked{% endif %}>
+      All incidents in this clip are marked</label>
+    <button type="button" class="default" id="btn-save">Save</button>
+    <span class="status" id="status"></span>
+  </div>
+</div>
+
+{{ segments|json_script:"vsg-segments" }}
+{{ classes|json_script:"vsg-classes" }}
+<script src="{% static 'videos/video_segments.js' %}"></script>
+{% endblock %}

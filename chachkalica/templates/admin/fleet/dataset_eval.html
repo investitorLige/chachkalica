@@ -1,0 +1,150 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block content %}
+{% if datasets|length > 1 %}
+<p>Evaluate a model against <strong>{{ datasets|length }} test sets</strong>:
+{% for d in datasets %}<strong>{{ d.name }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+<p class="help">One eval per set, queued one after another. Each one&rsquo;s Tag analytics
+page gets a <em>Test sets</em> section comparing them side by side, plus all sets pooled.
+The class check and <em>Sliceable by</em> below describe <strong>{{ dataset.name }}</strong>;
+a class map applies to every set by class name.</p>
+{% else %}
+<p>Evaluate a model against <strong>{{ dataset.name }}</strong>&rsquo;s labels.</p>
+{% endif %}
+<p class="help">Queued like any other eval: it runs on the trainer and lands in
+<em>Eval Pipelines</em> (raw models under &ldquo;Base Eval&rdquo;, pipelined ones under their
+pipeline), where it can be compared against the checkpoint&rsquo;s own numbers, sliced by
+tag (see <em>Sliceable by</em> below), or promoted to labels.</p>
+
+{% if not visible_to_trainer %}
+  <p class="errornote">
+    <code>{{ images_dir }}</code> is outside <code>{{ shared_data_root }}</code>, which is the
+    only tree the trainer can open: images are handed to it as paths, not copied. Move the
+    dataset under the data root — or point <em>source_dir</em> in Fleet settings at it —
+    before evaluating on it.
+  </p>
+{% endif %}
+
+{# Re-posts the action without a model_source, which lands back on step 1. #}
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <p><input type="submit" class="button" value="← Change model type"></p>
+</form>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="model_source" value="{{ model_source }}">
+  <input type="hidden" name="apply" value="1">
+  {# The tag panel is dataset-keyed and this form has no dataset field. #}
+  <input type="hidden" id="dataset" value="{{ dataset.pk }}">
+
+  {% comment %} The model + pipeline half, shared verbatim with the inference forms — same
+     knobs, same prefill from the model's own recorded pipeline, so a model is
+     scored through the geometry it is served with. Its score_threshold row is
+     this eval's operating point; the rows below are the scoring's own. {% endcomment %}
+  {% include "admin/videos/_inference_fields.html" %}
+
+  {% comment %} The class-space check. Optional by construction: leave it alone and no
+     class_map fields are posted, which is the eval this form always queued. {% endcomment %}
+  <div class="form-row" data-class-sync="{{ class_sync_url }}"
+       data-class-dataset="{{ dataset.pk }}">
+    <label>Classes:</label>
+    <p>
+      <input type="button" class="button" value="Check classes" data-class-button>
+    </p>
+    <div data-class-report
+         style="margin-top:8px;font-family:monospace;font-size:11px;line-height:1.6"></div>
+    <div data-class-table style="font-size:11px"></div>
+    <p class="help">
+      {% if dataset_class_names %}
+        An eval matches predictions to ground truth <strong>by class name</strong> and
+        drops anything the two class spaces don&rsquo;t share — so a model that names its
+        classes differently from
+        <code>{{ dataset.name }}</code> ({{ dataset_class_names|join:", " }}) scores
+        <em>nothing</em>: every box dropped and 0.0 for every metric, which reads exactly
+        like a model that detects nothing. Press <strong>Check classes</strong> to see how
+        the two line up; if they don&rsquo;t, map each of this dataset&rsquo;s classes onto
+        one the model predicts (several may collapse onto the same one — a
+        <code>handgun</code>/<code>rifle</code>/<code>knife</code> test set onto a
+        single-class <code>gun</code> detector), or drop the ones it cannot predict.
+        Skip this entirely and the eval runs on the dataset&rsquo;s classes as-is.
+      {% else %}
+        No <code>classes.txt</code> under <code>{{ dataset.name }}</code>, so there is
+        nothing to compare or map.
+      {% endif %}
+    </p>
+  </div>
+
+  <div class="form-row">
+    <label for="map_score_threshold">mAP confidence floor:</label>
+    <input type="number" name="map_score_threshold" id="map_score_threshold"
+           min="0" max="1" step="0.001" value="{{ values.map_score_threshold }}">
+    <p class="help">Minimum prediction confidence included in AP/mAP. Keep this low so mAP
+    sweeps the whole precision-recall curve — unlike the <em>score threshold</em> above,
+    which is the single operating point precision, recall, F1 and the confusion matrix are
+    reported at.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="label_source">Label source:</label>
+    <select name="label_source" id="label_source">
+      {% for value, label in label_source_choices %}
+        <option value="{{ value }}"{% if value == values.label_source %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <p class="help">Where the ground truth comes from: the dataset&rsquo;s own source labels,
+    a specific annotator&rsquo;s output, or an explicit labels path.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="annotator">Annotator:</label>
+    <select name="annotator" id="annotator">
+      <option value="">—</option>
+      {% for a in annotators %}
+        <option value="{{ a.pk }}"{% if a.pk|stringformat:"s" == values.annotator %} selected{% endif %}>{{ a.username }}</option>
+      {% endfor %}
+    </select>
+    <p class="help">Whose output to score against. Only used when <em>Label source</em> is
+    &ldquo;annotator output&rdquo;.</p>
+  </div>
+
+  <div class="form-row">
+    <label for="explicit_labels_path">Explicit labels path:</label>
+    <input type="text" name="explicit_labels_path" id="explicit_labels_path" size="60"
+           value="{{ values.explicit_labels_path }}">
+    <p class="help">Filesystem path to a labels directory. Only used when <em>Label
+    source</em> is &ldquo;explicit path&rdquo;.</p>
+  </div>
+
+  {% comment %} Directly under the three inputs that decide it, because the causal link is
+     the point: this is what the eval will be sliceable by, and these fields are
+     what settles it. {% endcomment %}
+  <div class="form-row" id="tag-availability"
+       data-tag-panel="{{ tag_availability_url }}">
+    <label>Sliceable by:</label>
+    <div data-tag-panel-report>
+      {% include "admin/training/_tag_availability.html" %}
+    </div>
+  </div>
+
+  {% include "admin/training/_run_on.html" %}
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Queue evaluation">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+
+{% include "admin/videos/_inference_scripts.html" %}
+<script src="{% static 'training/class_sync.js' %}"></script>
+<script src="{% static 'training/eval_tag_panel.js' %}"></script>
+{% endblock %}

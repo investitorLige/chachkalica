@@ -1,0 +1,80 @@
+# TensorRT export/build extras (GPU only). Layers on top of requirements.txt,
+# which already brings CUDA-enabled torch — used both to build engines
+# (trt_export) and, together with torch, to run them (trt_infer) without any
+# pycuda / cuda-python dependency (device buffers + stream are managed via torch).
+#
+# Pick the wheel matching the CUDA major of the installed torch build:
+#   torch cu12.x  -> tensorrt-cu12   |   torch cu13.x -> tensorrt-cu13
+# The bare `tensorrt` meta-package resolves to a CUDA-specific wheel; pin the
+# `-cuNN` variant if the resolver picks the wrong one for your torch build.
+# Pinned exact (not just major/minor): a TensorRT *engine* plan only
+# deserializes on the runtime version that built it (see trt_infer/session.py),
+# so letting this float across image rebuilds silently strands any cached
+# .engine artifact (e.g. models/people/best_ckpt.engine) that was built on an
+# older resolve. Bump this deliberately, and rebuild every cached engine in
+# lockstep, rather than letting pip pick a new version on its own.
+# THIS VERSION IS ALSO PINNED IN buildnode/requirements.txt and the two must
+# match: a build node compiles engines this stack then loads, so a node on a
+# different runtime produces bundles that cannot be deserialized here. Bump both
+# together (see chachkalica/docs/build-nodes.md).
+-r requirements.txt
+# 10.16.0.72 (2026-11-30) to match the deploy target, DeepStream 9.1 / Triton
+# 2.67 (nvcr.io/nvidia/deepstream:9.1-triton-multiarch ships libnvinfer
+# 10.16.0.72+cuda13.2): engines handed to the VMS team load in that image's
+# Triton and nowhere else. nvcr.io/nvidia/tensorrt:26.03-py3 is the NGC
+# TensorRT container on the same version (CUDA 13.2.0), for building outside
+# this stack. The bare package resolves to tensorrt_cu13, matching the cu132
+# torch build.
+#
+# Was 11.1.0.106 (nvcr.io/nvidia/tensorrt:26.07-py3) to match older
+# gpu-inference images: those must be re-based onto 26.03-py3 (or
+# the DeepStream image) before they can load a bundle built on this pin.
+#
+# 10.x networks are weakly typed by default; trt_export/builder.py opts into
+# STRONGLY_TYPED so the fp16 graph casts / AutoCast below keep their meaning.
+tensorrt==10.16.0.72
+# Graph surgery to append the EfficientNMS_TRT plugin node for archs whose baked
+# NMS (retinanet, yolox) TensorRT can't compile directly.
+onnx_graphsurgeon
+# On strongly-typed TensorRT networks (TRT 10 with STRONGLY_TYPED, all of 11) a real FP16
+# engine needs the ONNX graph cast to fp16 first. trt_export/fp16_cast.py uses
+# onnxruntime's float16 converter (already an onnx_export dep) and falls back to
+# onnxconverter_common if present; without either it honestly builds FP32.
+#
+# GPU wheel, deliberately: it supersedes the CPU `onnxruntime` from
+# requirements.txt (same `onnxruntime` module, CPUExecutionProvider still
+# present) and is what nvidia-modelopt[onnx] below pulls in anyway. Naming it
+# here rather than letting modelopt drag it in keeps the swap visible, and the
+# Dockerfile uninstalls the CPU wheel in the same layer so exactly one
+# implementation of the module is on disk. It also gives onnx_infer and
+# inferlica/benchmark a CUDAExecutionProvider without the isolated
+# --target install this box used to need.
+# Same version as the CPU wheel in requirements.txt (see the DeepStream note there).
+onnxruntime-gpu==1.24.4
+# GPU utilization/memory sampling for inferlica/benchmark (NVIDIA's officially
+# maintained wheel; provides the `pynvml` import). GPU-only, hence here and not
+# in the base requirements.txt.
+nvidia-ml-py
+# BF16 engines (and the ModelOpt AutoCast variant of FP16) need NVIDIA Model
+# Optimizer: on strongly-typed TensorRT >= 11 there is no BuilderFlag.BF16 to set,
+# so the precision has to be baked into the ONNX graph, and AutoCast is the route
+# NVIDIA's own 10.x->11.x migration guide points at. See trt_export/modelopt_cast.py.
+#
+# NO LONGER OPTIONAL (2026-08-18). It used to be commented out because only bf16
+# needed it and the install has a real blast radius: it pulls onnxruntime-gpu over
+# onnxruntime (see above) and pins onnx DOWN a minor version (1.22.0 -> 1.21.0),
+# plus onnxscript / onnxslim / polygraphy / cupy. What changed is that AutoCast is
+# now the ONLY trustworthy fp16 route for D-FINE — its blanket-cast fp16 destroys
+# the model (mAP50 0.72/0.25 against torch) while the AutoCast graph reproduces it
+# (0.996/0.983) by keeping the inverse_sigmoid and index-math nodes in fp32, so
+# `precision="auto"` for dfine resolves to fp16 only where this package is
+# installed and floors to fp32 where it is not (trt_export/arch.py's
+# resolve_auto_precision). Leaving it out of the image meant every container
+# rebuild silently cost dfine its 2x engine.
+#
+# Pinned exact for the same reason tensorrt is: AutoCast's data_max node
+# classification is what makes the engine faithful, and that is a property of a
+# specific ModelOpt version — 0.46.0 is the one every number in
+# trt_export/arch.py's dfine block was measured on. Bump deliberately, and re-run
+# ml/trt_export/precision_report.py against torch when you do.
+nvidia-modelopt[onnx]==0.46.0

@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Delete with files</h1>
+{% if plan.protected %}
+  <p>These can't be deleted: other rows still point at them and must be deleted or changed first.</p>
+  <ul>{% for p in plan.protected %}<li>{% if p.href %}<a href="{{ p.href }}">{{ p.label }}</a>{% else %}{{ p.label }}{% endif %}</li>{% endfor %}</ul>
+  <p><a href="../" class="button cancel-link">Back</a></p>
+{% elif plan.perms_needed %}
+  <p>You may not delete: {{ plan.perms_needed|join:", " }}.</p>
+  <p><a href="../" class="button cancel-link">Back</a></p>
+{% else %}
+  <p>Deletes {{ plan.objects|length }} {{ opts.verbose_name_plural }} and every row that depends on them, and moves their files to the trash. Files stay there for {{ plan.retention_days }} days and can be restored from Trash until they are purged.</p>
+  <ul>{% for o in plan.objects|slice:":20" %}<li>{{ o }}</li>{% endfor %}</ul>
+  {% if plan.items %}
+    <p>Moved to the trash ({{ plan.total_size|filesizeformat }}{% if not plan.sizes_complete %} or more{% endif %}):</p>
+    <ul>{% for it in plan.items %}<li>{{ it.path }} — {% if it.size is not None %}{{ it.size|filesizeformat }}{% else %}≥ {{ it.size_at_least|filesizeformat }}{% endif %}</li>{% endfor %}</ul>
+  {% else %}
+    <p>None of these have files on disk; only the rows are deleted.</p>
+  {% endif %}
+  {% if plan.skipped %}
+    <p>Left in place:</p>
+    <ul>{% for s in plan.skipped %}<li>{{ s.path }} ({{ s.reason }})</li>{% endfor %}</ul>
+  {% endif %}
+  <form action="" method="post">
+    {% csrf_token %}
+    {% for pk in selected %}<input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">{% endfor %}
+    <input type="hidden" name="action" value="{{ action }}">
+    <input type="hidden" name="apply" value="1">
+    <div class="submit-row">
+      <input type="submit" class="default" value="Delete and move files to trash">
+      <a href="../" class="button cancel-link">Cancel</a>
+    </div>
+  </form>
+{% endif %}
+{% endblock %}

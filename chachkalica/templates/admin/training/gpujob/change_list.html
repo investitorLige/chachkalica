@@ -1,0 +1,37 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+  {{ block.super }}
+  {% if pool_error %}
+    <p class="errornote">Could not read the pool: {{ pool_error }}</p>
+  {% elif pool %}
+    <div class="module" style="margin-bottom: 1.5em;">
+      <h2>GPU pool{% if pool.settings.paused %} — <span style="color:#ef4444;">dispatching paused</span>{% endif %}</h2>
+      <table style="width: 100%;">
+        <thead>
+          <tr><th>GPU</th><th>Memory</th><th>State</th><th>Running</th></tr>
+        </thead>
+        <tbody>
+          {% for slot in pool.slots %}
+            <tr>
+              <td><b>{{ slot.name }}</b>{% if slot.gpu_name %}<br><span class="help">{{ slot.gpu_name }}</span>{% endif %}</td>
+              <td>{% if slot.vram_mb %}{% widthratio slot.vram_mb 1024 1 %} GB{% else %}—{% endif %}</td>
+              <td>
+                {% if slot.job %}<b style="color:#f59e0b;">●</b> busy
+                {% elif not slot.usable %}<b style="color:#ef4444;">●</b> {{ slot.reason }}
+                {% elif slot.external_busy %}<b style="color:#f97316;">●</b> busy outside the pool
+                {% else %}<b style="color:#22c55e;">●</b> free{% endif %}
+              </td>
+              <td>{% if slot.job %}GPU job #{{ slot.job.id }} — {{ slot.job.label }}{% if slot.job.resets %} <span class="help">(resumed {{ slot.job.resets }}×)</span>{% endif %}{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="help" style="margin: .5em 1em;">
+        {{ pool.queue|length }} job(s) waiting.
+        {% if not pool.settings.use_local_gpu %}This box's GPU is out of the pool.{% endif %}
+        Pool options are in <a href="{% url 'admin:training_trainingsettings_changelist' %}">Training settings</a>.
+      </p>
+    </div>
+  {% endif %}
+{% endblock %}

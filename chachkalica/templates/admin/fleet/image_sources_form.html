@@ -1,0 +1,43 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>{{ intro }}</p>
+{% if help %}<p class="help">{{ help }}</p>{% endif %}
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  {% if ask_origin %}
+  <p>
+    <label for="origin">Origin dataset:</label>
+    <input type="text" name="origin" id="origin" list="origin-names" required style="width: 24em;">
+    <datalist id="origin-names">{% for name in known_names %}<option value="{{ name }}">{% endfor %}</datalist>
+  </p>
+  {% endif %}
+
+  {% if ask_unknown %}
+  <p>
+    <label for="accept_unknown"><input type="checkbox" name="accept_unknown" id="accept_unknown" value="1">
+      Also accept a leading prefix that is not a known dataset name</label>
+    <br><span class="help">For merges whose source dataset has since been deleted. Leave it off
+      unless every selected dataset is a merge: in a dataset that was never merged, an image called
+      <code>cam1__0001.jpg</code> would get an origin called <code>cam1</code>.</span>
+  </p>
+  {% endif %}
+
+  {% if items %}
+  <ul>{% for item in items|slice:":20" %}<li>{{ item }}</li>{% endfor %}
+    {% if items|length > 20 %}<li>… and {{ items|length|add:"-20" }} more</li>{% endif %}</ul>
+  {% endif %}
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="{{ submit_label }}">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}

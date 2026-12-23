@@ -1,0 +1,21 @@
+opencv-python
+numpy
+pillow
+pyyaml
+# Pinned: every machine of a multi-GPU (DDP) group must run the same torch, CUDA
+# and NCCL, and the build nodes' blob is built from this image. Bump together
+# with a trainer rebuild AND a node blob rebuild + reinstall on every node.
+torch==2.15.0
+torchvision==0.29.2
+fastapi
+uvicorn
+# ONNX export (torch.onnx writer) + architecture-free inference (onnx_infer service).
+# Pinned to fit DeepStream 9.1 (2026-12-03): its Triton ships onnxruntime 1.24.2
+# (1.24.2 has no -gpu wheel on PyPI, so 1.24.4: same minor, same operator set)
+# and nvidia-modelopt 0.46.0 needs onnx 1.21.0.
+onnx==1.21.0
+onnxruntime==1.24.4
+# DataFrame -> CSV reporting (inferlica/benchmark).
+pandas
+# hevc training augmentation (libx265 round-trip); falls back to JPEG without it
+av

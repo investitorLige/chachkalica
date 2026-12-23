@@ -1,0 +1,377 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_charts.css' %}">
+<link rel="stylesheet" href="{% static 'eval_pipelines/tag_drivers.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="tgd" id="tgd" data-url="{{ data_url }}?{{ query }}"
+     data-members-url="{{ members_url }}?{{ query }}" data-image-url="{{ image_url }}?{{ query }}">
+
+<p class="tgd-crumbs">
+  <a href="{{ analytics_url }}">&larr; Tag analytics</a> &nbsp;·&nbsp;
+  {{ subject_name }} &nbsp;·&nbsp; dataset <strong>{{ dataset }}</strong>
+  {% if source %} &nbsp;·&nbsp; frames from <strong>{{ source }}</strong> only{% endif %}
+</p>
+
+<div class="tgd-bar">
+  <div class="tgd-seg" role="group" aria-label="What counts as an error">
+    <button type="button" data-population="miss" class="on">Missed boxes</button>
+    <button type="button" data-population="false_alarm">False alarms</button>
+  </div>
+  <label>Class
+    <select id="tgd-class"><option value="">all classes</option></select>
+  </label>
+  <label title="How much a prediction must overlap a labelled box to count as finding it. Moving it re-fits everything below at that IoU.">match IoU
+    <input type="range" id="tgd-iou" min="0.05" max="0.95" step="0.05"
+           value="{{ match_iou|default:0.5 }}" data-base="?{{ iou_free_query }}"
+           style="vertical-align: middle; width: 160px">
+    <strong id="tgd-iou-at">{{ match_iou|default:0.5|floatformat:2 }}</strong>
+  </label>
+  <span class="tgd-status" id="tgd-status">Loading…</span>
+</div>
+<script>
+(function () {
+  // A different IoU is a different error population, so the models refit:
+  // reload at it rather than patch every section in place.
+  const slider = document.getElementById("tgd-iou");
+  const at = document.getElementById("tgd-iou-at");
+  slider.addEventListener("input", () => { at.textContent = Number(slider.value).toFixed(2); });
+  slider.addEventListener("change", () => {
+    const v = Number(slider.value);
+    at.textContent = v.toFixed(2) + " …";
+    location.href = slider.dataset.base + (Math.abs(v - 0.5) < 1e-9 ? "" : "&iou=" + v.toFixed(2));
+  });
+})();
+</script>
+
+<details class="tgd-intro" open>
+  <summary>What this page does</summary>
+  <p>
+    Your eval becomes one table. Each <b>row</b> is a ground-truth box (<em>did the model
+    miss it?</em>) or, under <b>False alarms</b>, a prediction kept at the eval's confidence
+    (<em>was it wrong?</em>). Each <b>column</b> is something known about that row: the measured
+    tags (box size, brightness, crowding, pose angles…), the annotator tags, and the class.
+  </p>
+  <p>
+    The tag analytics page shows one measure at a time, which looks like noise for two reasons:
+    each row is just 0 or 1, so a trend only appears as an average with a margin of error; and
+    measures are tangled (small boxes sit in crowded frames), so one measure's chart partly shows
+    another. The five sections below fix that, from simplest to most powerful. Each one says what it
+    is and how to read it.
+  </p>
+</details>
+
+<div id="tgd-error" class="tgd-error" hidden></div>
+
+<section class="tgd-section" id="tgd-summary-section" hidden>
+  <h2>What stands out</h2>
+  <div class="tgd-tiles" id="tgd-tiles"></div>
+  <ul class="tgd-summary" id="tgd-summary"></ul>
+</section>
+
+<section class="tgd-section" id="tgd-trends-section" hidden>
+  <h2><span class="n">1</span> Trends, one measure at a time</h2>
+  <div class="tgd-explain tgd-guide">
+    <div>
+      <h4>What's on each chart</h4>
+      <p class="lead">One measure on its own against the error rate. A <b>row</b> is one box (a
+      ground-truth box under <i>Missed boxes</i>, a kept prediction under <i>False alarms</i>), not
+      an image.</p>
+      <dl class="tgd-key">
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><line class="whisk" x1="12" x2="12" y1="1" y2="13"/><circle class="dot" cx="12" cy="7" r="4"/></svg>Dots</dt>
+        <dd>Rows sorted by the measure, cut into equal-size groups; each dot is one group's error
+        rate. Few-value measures (crowding: 1, 2, 3…) get one dot per value.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><line class="whisk" x1="12" x2="12" y1="1" y2="13"/></svg>Whiskers</dt>
+        <dd>Not a spread: the 95% range for that group's true rate. More rows, shorter whisker. Two
+        dots differ only if their whiskers' heights don't overlap.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="band" x="0" y="2" width="24" height="10" rx="2"/><path class="line" d="M1 10 Q12 8 23 4"/></svg>Blue line</dt>
+        <dd>The trend, fitted to every row at once; it smooths the dots rather than joining them.
+        The shaded band is its 95% range. Few-value measures get no line.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><line class="base" x1="0" x2="24" y1="7" y2="7"/></svg>Dashed line</dt>
+        <dd>The overall error rate: the "no effect" reference.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="hist" x="2" y="7" width="5" height="7" rx="1"/><rect class="hist" x="9" y="2" width="5" height="12" rx="1"/><rect class="hist" x="16" y="9" width="5" height="5" rx="1"/></svg>Grey bars</dt>
+        <dd>How many rows sit at each value; a frame-wide measure counts every box of its frame.
+        Short bars = thin data, so trust the line less there.</dd>
+      </dl>
+    </div>
+    <div>
+      <h4>How to read it</h4>
+      <p class="lead">If a flat line at the dashed average fits inside the band, the wiggle is
+      noise. Three numbers on each card back that up:</p>
+      <dl class="tgd-key">
+        <dt><span class="tgd-p clear">p</span></dt>
+        <dd><b>Is it real?</b> 0 to 1: how often chance alone would draw a pattern this strong if the
+        measure had no effect. Smaller = surer. It shrinks with a bigger gap <em>and</em> with more
+        rows, so it says whether there is a trend, not how big.</dd>
+        <dt>Swing</dt>
+        <dd><b>How big?</b> The caption's "31% → 84%", read across the middle 90% of rows. This is
+        what says whether it matters.</dd>
+        <dt>Direction</dt>
+        <dd><b>Which way?</b> Rank correlation, −1 to +1: + means higher values bring more errors,
+        − fewer. A hill lands near 0, so it can have a small p and a direction near 0.</dd>
+      </dl>
+      <p class="tgd-badge-rule"><span class="tgd-badge clear">Clear trend</span> p&nbsp;&lt;&nbsp;0.001
+      and a swing of 3+ points &nbsp; <span class="tgd-badge weak">Weak trend</span>
+      p&nbsp;&lt;&nbsp;0.05 and 1.5+ points</p>
+    </div>
+    <div class="tgd-caveat">
+      <b>Two caveats.</b>
+      <ul>
+        <li><b>Alone can mislead:</b> a measure can look important only because it travels with
+        another one. Sections 2 and 5 check that.</li>
+        <li><b>Frame-wide p is optimistic:</b> p treats every box as independent, but boxes in one
+        frame fail together. With few frames and many boxes each, the real p is larger than shown.
+        More images firm a finding up; more boxes in the same images barely do.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tgd-grid" id="tgd-trends"></div>
+</section>
+
+<section class="tgd-section" id="tgd-regression-section" hidden>
+  <h2><span class="n">2</span> Every measure at once (logistic regression)</h2>
+  <div class="tgd-explain tgd-guide">
+    <div>
+      <h4>What's on each row</h4>
+      <p class="lead">One model fitted on every column at once, so each effect is shown with
+      <b>all the other measures held fixed</b>: a measure can no longer borrow another's effect.
+      Each row asks: if only this one thing changes, how do the odds of an error move?</p>
+      <dl class="tgd-key">
+        <dt>What changes</dt>
+        <dd>Read <span class="tgd-forest"><span class="mk">1</span></span> as "from" and <span class="tgd-forest"><span class="mk">2</span></span> as "to", on the label and the rates alike. A measure moves from a typical low to a typical high value (25th → 75th percentile,
+        e.g. "18 px → 64 px"); a category switches from its most common value to this one
+        ("= rifle vs bat"); or "not measured" rows are compared with the rest.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><line class="ci" x1="3" x2="21" y1="7" y2="7"/><circle class="est" cx="12" cy="7" r="5"/></svg>Blue dot</dt>
+        <dd>How many times the odds of an error multiply, others fixed. ×1 = no effect, ×2 = odds
+        doubled, ×1/2 = halved. Right of the ×1 line means more errors, left fewer.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><line class="ci" x1="3" x2="21" y1="7" y2="7"/></svg>Whisker</dt>
+        <dd>The 95% range for that multiplier. If it crosses ×1, the effect can't be told apart
+        from none, and the row is faded.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><circle class="ring" cx="12" cy="7" r="4.5"/></svg>Hollow ring</dt>
+        <dd>The same measure fitted alone, nothing else in the model: what section 1 sees.</dd>
+        <dt><span class="tgd-warn-chip">⚠</span>Looks different alone</dt>
+        <dd>Ring and dot point opposite ways, or differ by more than 2×: another measure was behind
+        this one's section 1 chart.</dd>
+        <dt>Right column</dt>
+        <dd>The same effect as error rates ("38% → 52%"): every real box is set to the "from"
+        value, then the "to" value, keeping its own other columns, and the predictions are averaged.
+        "alone:" underneath for comparison.</dd>
+      </dl>
+    </div>
+    <div>
+      <h4>How to read it</h4>
+      <p class="lead">Look for blue dots far from ×1 whose whisker stays clear of it, then compare
+      each with its ring:</p>
+      <dl class="tgd-key">
+        <dt>Dot ≈ ring</dt>
+        <dd><b>Trust section 1.</b> The measure's own chart was telling the truth.</dd>
+        <dt>Dot near ×1, ring far</dt>
+        <dd><b>Borrowed.</b> It only looked important because it travels with something else.</dd>
+        <dt>Dot further than ring</dt>
+        <dd><b>Hidden.</b> Another measure was masking it; it matters more than its chart shows.</dd>
+      </dl>
+      <p class="lead" style="margin-top:10px">Why odds and not rates? A multiplier on the odds
+      stays the same whether the base rate is 5% or 50%, so effects compare fairly. To feel the
+      size, read the right column: ×2 takes 10% to 18%, but 50% to 67%.</p>
+      <p class="lead">Under the chart, <b>pseudo-R²</b> is how much of the errors these columns
+      explain; low is normal and does not make the effects unreal.</p>
+    </div>
+    <div class="tgd-caveat">
+      <b>Three caveats.</b>
+      <ul>
+        <li><b>Straight lines only:</b> each measure gets one slope (on a log axis for sizes), so a
+        hill or a cliff from section 1 can read as ×1 here. Section 3 catches those.</li>
+        <li><b>Tangled measures share credit:</b> when two measures move together (section 5),
+        the model struggles to split the effect, so both get wide whiskers.</li>
+        <li><b>Frame-wide whiskers are too narrow,</b> for the same reason as section 1's p: boxes
+        in one frame fail together.</li>
+      </ul>
+    </div>
+    <div class="tgd-steps">
+      <b>The whole logic, step by step</b>
+      <ol>
+        <li><b>Inputs:</b> each box becomes a row of numbers. Measures are standardized (size on a
+        log scale); an unmeasured value gets the median plus a "not measured" 0/1 flag. Each category
+        becomes 0/1 columns, with its most common value as the reference.</li>
+        <li><b>Fit:</b> one logistic model learns a weight for every column at once.</li>
+        <li><b>Blue dot:</b> that weight as an odds multiplier, the same for every box. Categories:
+        tested value vs reference ("Tip = Handgun vs Rifle"). Measures: 25th → 75th percentile of
+        the measured boxes. ×1/8 = far fewer errors, ×8 = far more.</li>
+        <li><b>Right column:</b> every real box set to the "from" value, predicted and averaged, then
+        set to the "to" value and averaged. Only that column changes; each box keeps its own other
+        values. Reference (or low) first, tested value (or high) second.</li>
+        <li><b>Ring:</b> the same comparison with only this tag in the model, close to the two
+        groups' raw rates.</li>
+        <li><b>Grey row:</b> the whisker crosses ×1, so it can't be told from no effect; usually too
+        few boxes behind it.</li>
+        <li><b>Curves (below the rows):</b> the same model with each measure free to bend, drawn as
+        "everyone set to this value". Where it bends away from the dashed straight line, trust the
+        curve over the row. Its bands count frames, not boxes.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="tgd-card" id="tgd-forest"></div>
+  <h3>Curves, every measure at once</h3>
+  <p class="tgd-sub">The same model, but each measure may <b>bend</b> instead of being one straight
+  slope, so a hill or a plateau survives being adjusted for everything else. Each curve is
+  "everyone set to this value": every box moved to it, keeping its own other values, predicted and
+  averaged. The <b>dashed line</b> is the straight model of the rows above, for comparison; the
+  <b>grey dots</b> are the raw rate, nothing held fixed. <span id="tgd-gam-note"></span></p>
+  <div class="tgd-grid" id="tgd-gam"></div>
+</section>
+
+<section class="tgd-section" id="tgd-model-section" hidden>
+  <h2><span class="n">3</span> A tree model for curves and combinations</h2>
+  <div class="tgd-explain tgd-guide">
+    <div>
+      <h4>What's on each chart</h4>
+      <p class="lead">A <b>tree model</b> learns to predict which rows go wrong: many small
+      yes/no flowcharts ("size &lt; 20 px? then brightness &lt; 80?"), each one fixing what the
+      earlier ones still got wrong. Unlike section 2 it is free to learn any shape: cliffs, hills,
+      and "only bad when both".</p>
+      <dl class="tgd-key">
+        <dt>AUC</dt>
+        <dd>Of one row that went wrong and one that didn't, how often the model calls the wrong one
+        riskier. Measured on the held-back rows it never trained on. 0.5 = coin flip, 1 = perfect.</dd>
+        <dt>Trained / checked</dt>
+        <dd>The 80/20 split. Training stops (the <b>Trees</b> count) once more trees stop helping on
+        the checked rows.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="kbar" x="0" y="3" width="17" height="8" rx="2"/></svg>Importance</dt>
+        <dd>How far the AUC falls when that one column is shuffled on the checked rows. Long bar =
+        the model leans on it; near 0 = it gets nothing from it. The thin line is the spread over 3
+        shuffles.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="band" x="0" y="2" width="24" height="10" rx="2"/><path class="line" d="M1 10 L8 10 L8 6 L16 6 L16 4 L23 4"/></svg>Blue line</dt>
+        <dd><b>Effect curve:</b> every real row set to this value, keeping its own other values,
+        run through all the trees and averaged. Steppy because the trees only cut at bin edges.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="band" x="0" y="2" width="24" height="10" rx="2"/></svg>Shaded band</dt>
+        <dd>Arrives a few seconds later: the model refitted on resampled frames, and the middle 95%
+        of those curves. Where it is wide, the shape is noise.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><line class="whisk raw" x1="12" x2="12" y1="1" y2="13"/><circle class="raw" cx="12" cy="7" r="4"/></svg>Grey dots</dt>
+        <dd>The raw rate, nothing held fixed, with 95% whiskers: section 1's dots.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="ktrack" x="0" y="3" width="24" height="8" rx="2"/><rect class="kbar" x="0" y="3" width="15" height="8" rx="2"/><line class="kspread" x1="11" x2="19" y1="7" y2="7"/><rect class="kobs" x="6" y="0" width="3" height="14" rx="1"/></svg>Category bars</dt>
+        <dd>The same for a category: blue bar = model, others fixed; dark line = its 95% band; grey
+        tick = raw rate.</dd>
+        <dt><svg viewBox="0 0 24 14" aria-hidden="true"><rect class="kheat" x="0" y="0" width="7" height="6" style="opacity:.15"/><rect class="kheat" x="8" y="0" width="7" height="6" style="opacity:.3"/><rect class="kheat" x="16" y="0" width="7" height="6" style="opacity:.45"/><rect class="kheat" x="0" y="7" width="7" height="6" style="opacity:.25"/><rect class="kheat" x="8" y="7" width="7" height="6" style="opacity:.45"/><rect class="kheat" x="16" y="7" width="7" height="6" style="opacity:.95"/></svg>Heatmap</dt>
+        <dd>Two measures set together, darker = more errors. <i>Model</i> = others held fixed;
+        <i>Raw counts</i> = plain rate per cell (faded under 30 rows).</dd>
+      </dl>
+    </div>
+    <div>
+      <h4>How to read it</h4>
+      <p class="lead">Start with the AUC, then the importance bars, then the curves of the measures
+      at the top of that list.</p>
+      <dl class="tgd-key">
+        <dt>AUC</dt>
+        <dd><b>Is there anything here?</b> Under 0.6: these measures say little, and the errors come
+        from something unmeasured. 0.7+: a real signal.</dd>
+        <dt>Line ≈ dots</dt>
+        <dd><b>Its own effect.</b> The raw pattern survives holding everything else fixed.</dd>
+        <dt>Line flat, dots slope</dt>
+        <dd><b>Borrowed.</b> Another measure was behind the raw pattern.</dd>
+        <dt>Shape inside the band</dt>
+        <dd><b>Real shape.</b> A hill or cliff that stays clear of the band's width; one a flat line
+        could pass through is noise.</dd>
+        <dt>Dark corner</dt>
+        <dd><b>Interaction.</b> A heatmap corner much darker than its row and column suggest: bad
+        only when both happen.</dd>
+      </dl>
+      <p class="lead" style="margin-top:10px">Compare with section 2's curves: they are smooth and
+      come with p-values; these are free to take any shape but have no p-value of their own. Where
+      both show the same shape, trust it.</p>
+    </div>
+    <div class="tgd-caveat">
+      <b>Three caveats.</b>
+      <ul>
+        <li><b>Few checked rows, noisy numbers:</b> with a few hundred rows, the AUC and small
+        importance gaps (0.018 vs 0.014) move with the split. Read only big gaps.</li>
+        <li><b>Twins share credit:</b> if two columns carry the same information, shuffling one
+        barely hurts because the model still has the other, so both look less important.</li>
+        <li><b>Trees chase noise on little data:</b> a step or wiggle without a narrow band is not a
+        finding; check it against section 2's curve.</li>
+      </ul>
+    </div>
+    <div class="tgd-steps">
+      <b>The whole logic, step by step</b>
+      <ol>
+        <li><b>Inputs:</b> each measure is cut into up to 32 bins by percentile (only order
+        matters, no log or scaling); "not measured" is its own bin. Categories become yes/no columns.</li>
+        <li><b>Split:</b> 80% of rows train, 20% are held back for checking.</li>
+        <li><b>Start:</b> every row is predicted at the average error rate.</li>
+        <li><b>One tree:</b> compute each row's leftover error (actual minus predicted), try every
+        column and cut point, keep the question that best separates positive from negative leftovers;
+        repeat up to 3 questions deep, at least 30 rows per leaf.</li>
+        <li><b>Nudge:</b> each leaf moves its rows' predictions 8% of the way toward fixing their
+        leftovers.</li>
+        <li><b>Repeat:</b> the next tree learns from the new leftovers. Stop once 30 trees in a row
+        don't improve the held-back rows; keep the best count.</li>
+        <li><b>Read it:</b> AUC and importance on the held-back rows; curves and heatmap by setting
+        every row to a value and averaging; bands by refitting on resampled frames.</li>
+      </ol>
+    </div>
+  </div>
+  <div class="tgd-model-top">
+    <div class="tgd-card" id="tgd-model-fit"></div>
+    <div class="tgd-card" id="tgd-importance"></div>
+  </div>
+  <h3>Effect curves (others held fixed) <span class="tgd-h-note" id="tgd-pd-note"></span></h3>
+  <div class="tgd-grid" id="tgd-pd"></div>
+  <h3>Two measures together</h3>
+  <div class="tgd-card" id="tgd-pair">
+    <div class="tgd-pair-controls">
+      <label>Across <select id="tgd-pair-x"></select></label>
+      <label>Down <select id="tgd-pair-y"></select></label>
+      <div class="tgd-seg small" role="group" aria-label="Heatmap source">
+        <button type="button" data-pair-view="model" class="on">Model (others fixed)</button>
+        <button type="button" data-pair-view="observed">Raw counts</button>
+      </div>
+    </div>
+    <div id="tgd-pair-body"></div>
+  </div>
+</section>
+
+<section class="tgd-section" id="tgd-rules-section" hidden>
+  <h2><span class="n">4</span> Worst slices, as plain rules</h2>
+  <div class="tgd-explain">
+    <p><b>What it is:</b> one decision tree, at most three questions deep, that splits the rows
+    into the groups whose error rates differ the most. Every split has to be statistically solid
+    (p&nbsp;&lt;&nbsp;0.001) and every group holds a minimum number of rows, so these are real
+    slices, not carved-up noise.</p>
+    <p><b>How to read it:</b> the worst groups come first. The bar is the group's error rate with
+    its 95% range, and the tick marks the overall average. <b>Share of all errors</b> is how much
+    of your total problem lives in that group. A bad but tiny slice matters less than a moderately
+    bad big one. <b>Show</b> opens the slice's boxes (predictions under <i>False alarms</i>),
+    errors first; click one for the whole frame and its tags.</p>
+  </div>
+  <div class="tgd-card" id="tgd-rules"></div>
+</section>
+
+<section class="tgd-section" id="tgd-corr-section" hidden>
+  <h2><span class="n">5</span> Which measures move together</h2>
+  <div class="tgd-explain">
+    <p><b>What it is:</b> how strongly each pair of measures rises and falls together (Spearman's
+    ρ, from −1 to +1; rank-based, so curves count too). The last row and column put each measure
+    against the error itself.</p>
+    <p><b>How to read it:</b> orange means they rise together and blue means one rises as the
+    other falls. At |ρ|&nbsp;≥&nbsp;0.5 two measures are <b>tangled</b>: each one's trend in
+    section 1 partly shows the other, and the regression gives both of them wider whiskers. To
+    tell them apart, believe sections 2 and 3 over section 1. Frame-wide measures (brightness,
+    crowding) count once per row here, so frames with many boxes weigh more.</p>
+  </div>
+  <div class="tgd-card" id="tgd-corr"></div>
+</section>
+
+<section class="tgd-section" id="tgd-notes-section" hidden>
+  <h2>Left out</h2>
+  <ul class="tgd-notes" id="tgd-notes"></ul>
+</section>
+
+<div class="tgd-tip" id="tgd-tip" role="tooltip" hidden></div>
+</div>
+
+<script src="{% static 'eval_pipelines/tag_glossary.js' %}"></script>
+<script src="{% static 'eval_pipelines/tag_members.js' %}"></script>
+<script src="{% static 'eval_pipelines/tag_drivers.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "admin/change_form.html" %}
+
+{% block form_top %}
+  <p class="help">
+    A reusable set of extra questions annotators answer on top of drawing boxes and
+    polygons. Assign it to datasets from <em>Set up …</em> on the Datasets page (or a
+    dataset's own form); it is compiled into the labeling interface of every project
+    created for them.
+  </p>
+{% endblock %}
+
+{% block after_field_sets %}
+  {% include "admin/fleet/_annotation_tag_sections.html" %}
+
+  {% if original %}
+    <p>
+      Used by:
+      {% for dataset in tag_set_datasets %}<code>{{ dataset.name }}</code>{% if not forloop.last %}, {% endif %}{% empty %}no datasets yet{% endfor %}
+    </p>
+    {% include "admin/fleet/_annotation_tag_push.html" %}
+
+    <h2 style="margin-top: 24px;">Generated tag controls</h2>
+    <p class="help">
+      What this set adds inside each project's labeling interface (classes and drawing
+      tools come from the dataset's <code>classes.txt</code>). Reload after saving to see
+      edits — and check the live preview in Label Studio's own
+      <em>Settings → Labeling Interface</em> before handing a project to annotators.
+    </p>
+    {% if tags_preview %}
+      <pre style="background: #1f2937; color: #e5e7eb; padding: 12px; overflow-x: auto;">{{ tags_preview }}</pre>
+    {% else %}
+      <p class="help">No tags yet — boxes and polygons only.</p>
+    {% endif %}
+  {% endif %}
+{% endblock %}

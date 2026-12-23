@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p>Move one annotator's synced annotations into each dataset's <strong>source labels/</strong>
+   folder, overwriting any existing source label of the same name. Their
+   <code>annotation_tags.json</code> is copied with them. Images and <code>classes.txt</code>
+   are left untouched.</p>
+<p class="help">Every annotator with a project on the dataset is listed, with what their last
+   sync left on disk. The figures are only as fresh as that sync, so sync first if work was
+   submitted since. Pick one annotator per dataset, or <em>skip</em> to leave a dataset alone.</p>
+
+<form action="" method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="apply" value="1">
+
+  {% for group in groups %}
+  <fieldset class="module aligned">
+    <h2>{{ group.dataset.name }}{% for t in group.dataset.tag_sets.all %}{% if forloop.first %} · tag sets {% endif %}{{ t.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</h2>
+    <table style="width:100%">
+      <thead>
+        <tr><th></th><th>Annotator</th><th>Label files</th><th>Images tagged</th><th>Last sync</th></tr>
+      </thead>
+      <tbody>
+        {% for row in group.rows %}
+        <tr>
+          <td><input type="radio" name="annotator_{{ group.dataset.pk }}"
+                     id="a_{{ group.dataset.pk }}_{{ row.project.annotator.pk }}"
+                     value="{{ row.project.annotator.pk }}"
+                     {% if not row.labels %}disabled{% elif row.project.annotator.pk == group.selected_annotator %}checked{% endif %}></td>
+          <td><label for="a_{{ group.dataset.pk }}_{{ row.project.annotator.pk }}">{{ row.project.annotator.username }}</label></td>
+          <td>{{ row.labels }}</td>
+          <td>{% if row.tagged is None %}—{% else %}{{ row.tagged }}{% endif %}</td>
+          <td>{% if row.project.last_run_at %}{{ row.project.last_run_at|date:"Y-m-d H:i" }} ({{ row.project.last_status|default:"?" }}){% else %}never{% endif %}</td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td><input type="radio" name="annotator_{{ group.dataset.pk }}" id="a_{{ group.dataset.pk }}_skip" value=""></td>
+          <td colspan="4"><label for="a_{{ group.dataset.pk }}_skip"><em>skip — don't promote this dataset</em></label></td>
+        </tr>
+      </tbody>
+    </table>
+  </fieldset>
+  {% endfor %}
+
+  <div class="submit-row">
+    <input type="submit" class="default" value="Promote to source">
+    <a href="../" class="button cancel-link">Cancel</a>
+  </div>
+</form>
+{% endblock %}
